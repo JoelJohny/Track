@@ -1,0 +1,430 @@
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArrowLeft, Plus, Pencil, Trash2 } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+
+import { Colors, Sizing, Border, Shadows } from '../../../constants/theme';
+import { useColorScheme } from '../../../hooks/use-color-scheme';
+import { useTripStore } from '../../../store/useTripStore';
+import { Card } from '../../../components/Card';
+import { formatCurrencyValue } from '../../../utils/currency';
+import { getCategoryIconByName } from '../../../utils/categoryIcons';
+
+export default function TripDashboard() {
+  const { id } = useLocalSearchParams();
+  const colorScheme = useColorScheme() ?? 'light';
+  const theme = Colors[colorScheme];
+
+  const trips = useTripStore(state => state.trips);
+  const expenses = useTripStore(state => state.expenses);
+  const categories = useTripStore(state => state.categories);
+  const deleteTrip = useTripStore(state => state.deleteTrip);
+  const currency = useTripStore(state => state.currency);
+
+  const tripId = typeof id === 'string' ? id : '';
+  const trip = trips.find(t => t.id === tripId);
+  const tripExpenses = useMemo(() => {
+    return expenses
+      .filter((expense) => expense.tripId === tripId)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [expenses, tripId]);
+
+  const totalSpent = useMemo(() => {
+    return tripExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  }, [tripExpenses]);
+
+  const recentExpenses = useMemo(() => {
+    return tripExpenses.slice(0, 5);
+  }, [tripExpenses]);
+
+  if (!trip) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
+        <Text style={{ color: theme.text }}>Trip not found</Text>
+        <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 20 }}>
+          <Text style={{ color: theme.primary }}>Go Back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
+  const formatCurrency = (amount: number) => {
+    return formatCurrencyValue(amount, currency);
+  };
+
+  const handleDeleteTrip = () => {
+    Alert.alert(
+      'Delete trip?',
+      'This will remove the trip and all its expenses permanently.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteTrip(trip.id);
+            router.replace('/(tabs)');
+          },
+        },
+      ]
+    );
+  };
+
+  // Rough daily average calculation
+  const start = new Date(trip.startDate).getTime();
+  const end = new Date(trip.endDate).getTime();
+  const days = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
+  const dailyAverage = totalSpent / days;
+
+  // Simple analytics logic mapping categories to total amounts
+  const analyticsData = categories.map(cat => {
+    const amount = tripExpenses.filter(e => e.categoryId === cat.id).reduce((sum, e) => sum + e.amount, 0);
+    return {
+      title: cat.name,
+      amount,
+      progress: trip.budget > 0 ? Math.max(0, Math.min(amount / trip.budget, 1)) : 0,
+      color: cat.color,
+    };
+  }).filter(stat => stat.amount > 0); // only show those that have expenses
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.primary }]} edges={['top']}>
+      <StatusBar style="light" />
+      {/* Top Header */}
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.iconBtn} onPress={() => router.back()}>
+          <ArrowLeft color="#fff" size={24} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>{trip.title}</Text>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => router.push({ pathname: '/create-trip', params: { tripId: trip.id } })}
+          >
+            <Pencil color="#fff" size={20} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.iconBtn} onPress={handleDeleteTrip}>
+            <Trash2 color="#fff" size={20} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollViewContent}>
+        {/* Main Hero Summary */}
+        <View style={styles.heroSection}>
+          <Text style={styles.heroLabel}>TOTAL SPENT ({currency})</Text>
+          <Text style={styles.heroAmount}>{formatCurrency(totalSpent)}</Text>
+          <View style={styles.badgeRow}>
+            <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+              <Text style={styles.badgeText}>{formatCurrency(dailyAverage)}/Day</Text>
+            </View>
+            <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+              <Text style={styles.badgeText}>• {totalSpent <= trip.budget ? 'On Track' : 'Over Budget'}</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={[styles.scrollContent, { backgroundColor: theme.background }]}>
+          <Card style={styles.analyticsCard}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Analytics</Text>
+              <TouchableOpacity style={[styles.filterBadge, { backgroundColor: theme.primaryLight }]}>
+                <Text style={[styles.filterText, { color: theme.primary }]}>This Trip</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.chartContainer}>
+              {analyticsData.length === 0 ? (
+                <View style={styles.analyticsEmptyState}>
+                  <Text style={[styles.analyticsEmptyTitle, { color: theme.text }]}>No data yet</Text>
+                  <Text style={[styles.analyticsEmptyText, { color: theme.textMuted }]}>
+                    Add an expense to see category insights and spending trends.
+                  </Text>
+                </View>
+              ) : (
+                analyticsData.map((stat, i) => (
+                  <View key={i} style={styles.barRow}>
+                    <View style={styles.barLabelRow}>
+                      <Text style={[styles.barLabel, { color: theme.textMuted }]}>{stat.title}</Text>
+                      <Text style={[styles.barAmount, { color: theme.text }]}>{formatCurrency(stat.amount)}</Text>
+                    </View>
+                    <View style={[styles.barTrack, { backgroundColor: theme.border }]}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          { width: `${stat.progress * 100}%`, backgroundColor: stat.color }
+                        ]}
+                      />
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+          </Card>
+
+          <View style={styles.recentHeader}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Recent Activity</Text>
+            <TouchableOpacity onPress={() => router.push(`/trip/${tripId}/activity`)}>
+              <Text style={[styles.seeAllText, { color: theme.primary }]}>View All</Text>
+            </TouchableOpacity>
+          </View>
+
+          {recentExpenses.length === 0 ? (
+            <Card padding="lg" style={styles.emptyActivityCard}>
+              <Text style={[styles.emptyActivityTitle, { color: theme.text }]}>No recent activity</Text>
+              <Text style={[styles.emptyActivityText, { color: theme.textMuted }]}>Add your first expense using the + button.</Text>
+            </Card>
+          ) : (
+            recentExpenses.map((item) => {
+              const category = categories.find(c => c.id === item.categoryId);
+              const IconComponent = getCategoryIconByName(category?.icon || 'Coffee');
+              const color = category?.color || theme.category.blue;
+              const isRefund = item.amount < 0;
+              const formattedAmount = formatCurrency(Math.abs(item.amount));
+
+              return (
+                <Card padding="md" key={item.id} style={styles.activityCard}>
+                  <View style={[styles.iconBox, { backgroundColor: color + '20' }]}>
+                    <View style={styles.activityIconFrame}>
+                      <IconComponent color={color} size={24} strokeWidth={2.1} />
+                    </View>
+                  </View>
+                  <View style={styles.activityInfo}>
+                    <Text style={[styles.activityTitle, { color: theme.text }]}>{item.title}</Text>
+                    <Text style={[styles.activityDate, { color: theme.textMuted }]}>{new Date(item.date).toLocaleDateString()}</Text>
+                  </View>
+                  <Text style={[styles.activityAmount, { color: isRefund ? theme.success : theme.text }]}>
+                    {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
+                  </Text>
+                </Card>
+              )
+            })
+          )}
+
+        </View>
+      </ScrollView>
+
+      {/* Floating Add Expense Button */}
+      <TouchableOpacity
+        style={[styles.fab, { backgroundColor: theme.primary, ...Shadows.lg }]}
+        onPress={() => router.push({ pathname: '/add-expense', params: { tripId } })}
+      >
+        <Plus size={32} color="#fff" />
+      </TouchableOpacity>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Sizing.xl,
+    paddingVertical: Sizing.md,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: Sizing.sm,
+  },
+  heroSection: {
+    alignItems: 'center',
+    paddingVertical: Sizing.xl,
+  },
+  heroLabel: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 1,
+    marginBottom: Sizing.sm,
+  },
+  heroAmount: {
+    color: '#fff',
+    fontSize: 40,
+    fontWeight: '700',
+    marginBottom: Sizing.md,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    gap: Sizing.sm,
+  },
+  badge: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: Border.pill,
+  },
+  badgeText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  scrollViewContent: {
+    flexGrow: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    marginTop: Sizing.md,
+    paddingHorizontal: Sizing.lg,
+    paddingTop: Sizing.xl,
+    paddingBottom: 120,
+  },
+  analyticsCard: {
+    marginBottom: Sizing.xl,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Sizing.lg,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  filterBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Border.pill,
+  },
+  filterText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  chartContainer: {
+    gap: Sizing.lg,
+  },
+  analyticsEmptyState: {
+    minHeight: 120,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Sizing.md,
+  },
+  analyticsEmptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: Sizing.xs,
+  },
+  analyticsEmptyText: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  barRow: {
+    gap: Sizing.xs,
+  },
+  barLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  barLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    textTransform: 'uppercase',
+  },
+  barAmount: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  barTrack: {
+    height: 8,
+    borderRadius: 4,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  recentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Sizing.md,
+  },
+  seeAllText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  emptyActivityCard: {
+    minHeight: 140,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Sizing.lg,
+    marginBottom: Sizing.md,
+  },
+  emptyActivityTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: Sizing.xs,
+  },
+  emptyActivityText: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  activityCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Sizing.md,
+    marginBottom: Sizing.md,
+  },
+  iconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Sizing.md,
+  },
+  activityIconFrame: {
+    width: 28,
+    height: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  activityInfo: {
+    flex: 1,
+  },
+  activityTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  activityDate: {
+    fontSize: 12,
+  },
+  activityAmount: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  fab: {
+    position: 'absolute',
+    bottom: Sizing.xl,
+    right: Sizing.lg,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});

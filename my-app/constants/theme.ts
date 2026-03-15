@@ -1,41 +1,105 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
+const tintColorLight = '#1434A4';
 const tintColorDark = '#fff';
+
+export const CategoryColors = {
+  yellow: '#FBBF24',
+  red: '#EF4444',
+  green: '#10B981',
+  orange: '#F97316',
+  blue: '#3B82F6',
+  purple: '#8B5CF6',
+  pink: '#EC4899',
+  indigo: '#6366F1'
+};
 
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
+    text: '#0F172A',
+    textMuted: '#64748B',
+    background: '#F8FAFC',
+    surface: '#FFFFFF',
     tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
+    icon: '#64748B',
+    tabIconDefault: '#94A3B8',
     tabIconSelected: tintColorLight,
+    border: '#E2E8F0',
+    divider: '#E2E8F0',
+    primary: '#1434A4',
+    primaryLight: '#EFF6FF',
+    secondary: '#3B82F6',
+    success: '#10B981',
+    danger: '#EF4444',
+    category: CategoryColors,
   },
   dark: {
     text: '#ECEDEE',
+    textMuted: '#9BA1A6',
     background: '#151718',
+    surface: '#202427',
     tint: tintColorDark,
     icon: '#9BA1A6',
     tabIconDefault: '#9BA1A6',
     tabIconSelected: tintColorDark,
+    border: '#333A40',
+    divider: '#333A40',
+    primary: '#3B82F6',
+    primaryLight: '#1E3A8A',
+    secondary: '#60A5FA',
+    success: '#34D399',
+    danger: '#F87171',
+    category: CategoryColors,
   },
+};
+
+export const Sizing = {
+  xs: 4,
+  sm: 8,
+  md: 16,
+  lg: 24,
+  xl: 32,
+  xxl: 40,
+  xxxl: 48,
+};
+
+export const Border = {
+  sm: 8,
+  md: 16,
+  lg: 24,
+  xl: 32,
+  pill: 9999,
+};
+
+export const Shadows = {
+  sm: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3.84,
+    elevation: 2,
+  },
+  md: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8.46,
+    elevation: 4,
+  },
+  lg: {
+    shadowColor: Colors.light.primary,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16.00,
+    elevation: 8,
+  }
 };
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
