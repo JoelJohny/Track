@@ -175,8 +175,8 @@ export default function ExpenseDetailsScreen() {
                         </Text>
                         {!!expense.localCurrency && !!expense.localAmount && (
                             <Text style={{ fontSize: 13, color: theme.textMuted, marginTop: 4, fontWeight: '500' }}>
-                                {expense.localAmount} {expense.localCurrency} 
-                                {expense.exchangeRate ? ` (Rate: ${expense.exchangeRate})` : ''}
+                                {expense.localAmount} {expense.localCurrency}
+                                {expense.exchangeRate ? ` (1 ${expense.localCurrency} = ${expense.exchangeRate} ${currency})` : ''}
                             </Text>
                         )}
                     </View>

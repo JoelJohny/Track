@@ -78,15 +78,29 @@ const parseDateInput = (value: string) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-const sanitizeAmount = (value: string) => {
+const sanitizeDecimal = (value: string, maxDecimals = 2) => {
   const cleaned = value.replace(/[^0-9.]/g, '');
-  const [whole, ...rest] = cleaned.split('.');
+  const firstDotIndex = cleaned.indexOf('.');
 
-  if (rest.length === 0) {
-    return whole;
+  if (firstDotIndex === -1) {
+    return cleaned;
   }
 
-  return `${whole}.${rest.join('').slice(0, 2)}`;
+  const whole = cleaned.slice(0, firstDotIndex);
+  const fraction = cleaned
+    .slice(firstDotIndex + 1)
+    .replace(/\./g, '')
+    .slice(0, maxDecimals);
+
+  return `${whole}.${fraction}`;
+};
+
+const sanitizeAmount = (value: string) => {
+  return sanitizeDecimal(value, 2);
+};
+
+const sanitizeCurrencyCode = (value: string) => {
+  return value.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase();
 };
 
 const createAttachmentId = () => {
@@ -205,8 +219,20 @@ export default function AddExpenseScreen() {
   const [selectedFileUri, setSelectedFileUri] = useState<{ uri: string; type: 'image' | 'pdf' } | null>(null);
 
   const absoluteAmount = Math.abs(parseFloat(amount) || 0);
+  const parsedLocalAmount = parseFloat(localAmount);
+  const parsedExchangeRate = parseFloat(exchangeRate);
+  const hasValidLocalCurrencyCode = sanitizeCurrencyCode(localCurrency).length === 3;
+  const hasValidForeignInputs =
+    Number.isFinite(parsedLocalAmount) &&
+    parsedLocalAmount > 0 &&
+    Number.isFinite(parsedExchangeRate) &&
+    parsedExchangeRate > 0;
+  const convertedAmount = hasValidForeignInputs ? parsedLocalAmount * parsedExchangeRate : null;
   const signedAmount = entryType === 'refund' ? -absoluteAmount : absoluteAmount;
-  const canSubmit = absoluteAmount > 0 && !!selectedCategory && !isSubmitting && !isAddingAttachment;
+  const hasRequiredAmount = isMultiCurrency
+    ? hasValidForeignInputs && hasValidLocalCurrencyCode
+    : absoluteAmount > 0;
+  const canSubmit = hasRequiredAmount && !!selectedCategory && !isSubmitting && !isAddingAttachment;
 
   const currencySymbol = getCurrencySymbol(currency);
 
@@ -217,10 +243,43 @@ export default function AddExpenseScreen() {
     }
   }, [setSelectedCategoryId, storeSelectedCategoryId]);
 
+  useEffect(() => {
+    if (!isMultiCurrency || convertedAmount === null) {
+      return;
+    }
+
+    const convertedText = sanitizeAmount(convertedAmount.toFixed(2));
+    setAmount((current) => (current === convertedText ? current : convertedText));
+  }, [convertedAmount, isMultiCurrency]);
+
   const quickCategories = categories.slice(0, 4);
 
   const handleAmountChange = (text: string) => {
     setAmount(sanitizeAmount(text));
+  };
+
+  const handleLocalAmountChange = (text: string) => {
+    setLocalAmount(sanitizeDecimal(text, 2));
+  };
+
+  const handleExchangeRateChange = (text: string) => {
+    setExchangeRate(sanitizeDecimal(text, 6));
+  };
+
+  const handleLocalCurrencyChange = (text: string) => {
+    setLocalCurrency(sanitizeCurrencyCode(text));
+  };
+
+  const handleToggleMultiCurrency = () => {
+    if (isMultiCurrency) {
+      setIsMultiCurrency(false);
+      setLocalCurrency('');
+      setLocalAmount('');
+      setExchangeRate('');
+      return;
+    }
+
+    setIsMultiCurrency(true);
   };
 
   const handleDateSelect = (day: DateData) => {
@@ -405,9 +464,32 @@ export default function AddExpenseScreen() {
       return;
     }
 
-    if (absoluteAmount <= 0) {
+    const normalizedLocalCurrency = sanitizeCurrencyCode(localCurrency);
+    const localAmountValue = parseFloat(localAmount);
+    const exchangeRateValue = parseFloat(exchangeRate);
+    const hasValidLocalAmount = Number.isFinite(localAmountValue) && localAmountValue > 0;
+    const hasValidExchangeRate = Number.isFinite(exchangeRateValue) && exchangeRateValue > 0;
+
+    if (!isMultiCurrency && absoluteAmount <= 0) {
       Alert.alert('Invalid amount', 'Please enter an amount greater than 0.');
       return;
+    }
+
+    if (isMultiCurrency) {
+      if (!normalizedLocalCurrency) {
+        Alert.alert('Currency required', 'Enter the local 3-letter currency code (for example EUR, JPY, INR).');
+        return;
+      }
+
+      if (!hasValidLocalAmount) {
+        Alert.alert('Local amount required', 'Enter a local amount greater than 0.');
+        return;
+      }
+
+      if (!hasValidExchangeRate) {
+        Alert.alert('Rate required', `Enter how much 1 ${normalizedLocalCurrency} equals in ${currency}.`);
+        return;
+      }
     }
 
     if (!selectedCategory) {
@@ -428,9 +510,16 @@ export default function AddExpenseScreen() {
     setIsSubmitting(true);
 
     try {
+      let finalSignedAmount = signedAmount;
+
+      if (isMultiCurrency && hasValidLocalAmount && hasValidExchangeRate) {
+        const convertedAbsoluteAmount = Number((localAmountValue * exchangeRateValue).toFixed(2));
+        finalSignedAmount = entryType === 'refund' ? -convertedAbsoluteAmount : convertedAbsoluteAmount;
+      }
+
       const payload: any = {
         title: title.trim() || fallbackTitle,
-        amount: signedAmount,
+        amount: finalSignedAmount,
         date: isoDate,
         categoryId: selectedCategory,
         note,
@@ -438,10 +527,14 @@ export default function AddExpenseScreen() {
         tags: tagsText ? tagsText.split(',').map(t => t.trim()).filter(Boolean) : undefined,
       };
 
-      if (isMultiCurrency && localCurrency && localAmount) {
-        payload.localCurrency = localCurrency;
-        payload.localAmount = parseFloat(localAmount) || 0;
-        payload.exchangeRate = parseFloat(exchangeRate) || undefined;
+      if (isMultiCurrency && hasValidLocalAmount && hasValidExchangeRate && normalizedLocalCurrency) {
+        payload.localCurrency = normalizedLocalCurrency;
+        payload.localAmount = localAmountValue;
+        payload.exchangeRate = exchangeRateValue;
+      } else if (isEditing) {
+        payload.localCurrency = '';
+        payload.localAmount = 0;
+        payload.exchangeRate = 0;
       }
 
       if (isEditing && selectedExpenseId) {
@@ -517,7 +610,7 @@ export default function AddExpenseScreen() {
                 placeholder="0.00"
                 placeholderTextColor={theme.icon}
                 autoFocus={!isEditing}
-                editable={!isSubmitting && !isAddingAttachment}
+                editable={!isSubmitting && !isAddingAttachment && !isMultiCurrency}
               />
               <View style={[styles.currencySelect, { backgroundColor: theme.primaryLight }]}>
                 <Text style={[styles.currencyCode, { color: theme.primary }]}>{currency}</Text>
@@ -531,21 +624,50 @@ export default function AddExpenseScreen() {
             </Text>
 
             <View style={{ marginTop: Sizing.xl }}>
-              <TouchableOpacity onPress={() => setIsMultiCurrency(!isMultiCurrency)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: isMultiCurrency ? Sizing.sm : 0 }}>
+              <TouchableOpacity onPress={handleToggleMultiCurrency} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: isMultiCurrency ? Sizing.sm : 0 }}>
                 <Text style={{ color: theme.primary, fontWeight: '600' }}>{isMultiCurrency ? '- Remove foreign currency' : '+ Paid in a different currency?'}</Text>
               </TouchableOpacity>
               {isMultiCurrency && (
-                <View style={{ flexDirection: 'row', gap: Sizing.sm }}>
-                  <View style={{ flex: 1 }}>
-                    <Input label="LOCAL CURR" placeholder="EUR" value={localCurrency} onChangeText={setLocalCurrency} editable={!isSubmitting && !isAddingAttachment} />
+                <>
+                  <View style={{ flexDirection: 'row', gap: Sizing.sm }}>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        label="LOCAL CURR"
+                        placeholder="EUR"
+                        value={localCurrency}
+                        onChangeText={handleLocalCurrencyChange}
+                        autoCapitalize="characters"
+                        autoCorrect={false}
+                        maxLength={3}
+                        editable={!isSubmitting && !isAddingAttachment}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        label="LOCAL AMOUNT"
+                        placeholder="0.00"
+                        value={localAmount}
+                        onChangeText={handleLocalAmountChange}
+                        keyboardType="decimal-pad"
+                        editable={!isSubmitting && !isAddingAttachment}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        label={`RATE TO ${currency}`}
+                        placeholder="1.0000"
+                        value={exchangeRate}
+                        onChangeText={handleExchangeRateChange}
+                        keyboardType="decimal-pad"
+                        editable={!isSubmitting && !isAddingAttachment}
+                      />
+                    </View>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Input label="LOCAL AMOUNT" placeholder="0.00" value={localAmount} onChangeText={setLocalAmount} keyboardType="decimal-pad" editable={!isSubmitting && !isAddingAttachment} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Input label="RATE" placeholder="1.0" value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" editable={!isSubmitting && !isAddingAttachment} />
-                  </View>
-                </View>
+                  <Text style={[styles.fxHint, { color: theme.textMuted }]}>Rate means 1 {localCurrency || 'LOCAL'} = X {currency}.</Text>
+                  {convertedAmount !== null && (
+                    <Text style={[styles.fxPreview, { color: theme.primary }]}>Converted amount: {currencySymbol}{convertedAmount.toFixed(2)}</Text>
+                  )}
+                </>
               )}
             </View>
           </View>
@@ -964,6 +1086,15 @@ const styles = StyleSheet.create({
   amountHint: {
     marginTop: 8,
     fontSize: 12,
+  },
+  fxHint: {
+    marginTop: 4,
+    fontSize: 12,
+  },
+  fxPreview: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '600',
   },
   sectionHeader: {
     marginBottom: Sizing.md,

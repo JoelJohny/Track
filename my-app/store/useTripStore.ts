@@ -111,6 +111,52 @@ const normalizeName = (value: unknown) => {
   return value.trim().replace(/\s+/g, ' ');
 };
 
+const normalizeOptionalCurrencyCode = (value: unknown) => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+
+  const normalized = value.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(normalized)) {
+    return undefined;
+  }
+
+  return normalized;
+};
+
+const normalizePositiveNumber = (value: unknown) => {
+  const numericValue = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return undefined;
+  }
+
+  return numericValue;
+};
+
+const resolveForeignCurrencyFields = (
+  currencyValue: unknown,
+  amountValue: unknown,
+  rateValue: unknown
+) => {
+  const localCurrency = normalizeOptionalCurrencyCode(currencyValue);
+  const localAmount = normalizePositiveNumber(amountValue);
+  const exchangeRate = normalizePositiveNumber(rateValue);
+
+  if (!localCurrency || localAmount === undefined || exchangeRate === undefined) {
+    return {
+      localCurrency: undefined,
+      localAmount: undefined,
+      exchangeRate: undefined,
+    };
+  }
+
+  return {
+    localCurrency,
+    localAmount,
+    exchangeRate,
+  };
+};
+
 const isValidHexColor = (value: unknown) => {
   if (typeof value !== 'string') {
     return false;
@@ -223,6 +269,12 @@ const normalizePersistedExpense = (
     return null;
   }
 
+  const foreignCurrency = resolveForeignCurrencyFields(
+    raw?.localCurrency,
+    raw?.localAmount,
+    raw?.exchangeRate
+  );
+
   return {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : `exp-${generateId()}`,
     tripId,
@@ -232,9 +284,7 @@ const normalizePersistedExpense = (
     categoryId,
     note: typeof raw?.note === 'string' ? raw.note.trim() : undefined,
     attachments: normalizeExpenseAttachments(raw?.attachments),
-    localCurrency: typeof raw?.localCurrency === 'string' ? raw.localCurrency : undefined,
-    localAmount: typeof raw?.localAmount === 'number' ? raw.localAmount : (raw?.localAmount ? Number(raw.localAmount) : undefined),
-    exchangeRate: typeof raw?.exchangeRate === 'number' ? raw.exchangeRate : (raw?.exchangeRate ? Number(raw.exchangeRate) : undefined),
+    ...foreignCurrency,
     tags: Array.isArray(raw?.tags) ? raw.tags.filter((t: any): t is string => typeof t === 'string' && t.trim() !== '') : undefined,
   };
 };
@@ -383,6 +433,11 @@ export const useTripStore = create<TripState>()(
         const date = toNormalizedIso(expenseData.date);
         const title = normalizeName(expenseData.title) || 'Expense';
         const attachments = normalizeExpenseAttachments(expenseData.attachments);
+        const foreignCurrency = resolveForeignCurrencyFields(
+          expenseData.localCurrency,
+          expenseData.localAmount,
+          expenseData.exchangeRate
+        );
 
         if (!hasTrip || !hasCategory || !date || !Number.isFinite(amount) || amount === 0) {
           return state;
@@ -400,9 +455,7 @@ export const useTripStore = create<TripState>()(
               date,
               note: typeof expenseData.note === 'string' ? expenseData.note.trim() : undefined,
               attachments,
-              localCurrency: expenseData.localCurrency,
-              localAmount: expenseData.localAmount ? Number(expenseData.localAmount) : undefined,
-              exchangeRate: expenseData.exchangeRate ? Number(expenseData.exchangeRate) : undefined,
+              ...foreignCurrency,
               tags: expenseData.tags,
             }
           ]
@@ -425,6 +478,21 @@ export const useTripStore = create<TripState>()(
         const nextAttachments = expenseData.attachments === undefined
           ? existingExpense.attachments
           : normalizeExpenseAttachments(expenseData.attachments);
+        const hasLocalCurrencyUpdate = Object.prototype.hasOwnProperty.call(expenseData, 'localCurrency');
+        const hasLocalAmountUpdate = Object.prototype.hasOwnProperty.call(expenseData, 'localAmount');
+        const hasExchangeRateUpdate = Object.prototype.hasOwnProperty.call(expenseData, 'exchangeRate');
+        const hasForeignCurrencyUpdate = hasLocalCurrencyUpdate || hasLocalAmountUpdate || hasExchangeRateUpdate;
+        const foreignCurrency = hasForeignCurrencyUpdate
+          ? resolveForeignCurrencyFields(
+            hasLocalCurrencyUpdate ? expenseData.localCurrency : existingExpense.localCurrency,
+            hasLocalAmountUpdate ? expenseData.localAmount : existingExpense.localAmount,
+            hasExchangeRateUpdate ? expenseData.exchangeRate : existingExpense.exchangeRate,
+          )
+          : {
+            localCurrency: existingExpense.localCurrency,
+            localAmount: existingExpense.localAmount,
+            exchangeRate: existingExpense.exchangeRate,
+          };
 
         const hasTrip = state.trips.some((trip) => trip.id === nextTripId);
         const hasCategory = state.categories.some((category) => category.id === nextCategoryId);
@@ -449,9 +517,7 @@ export const useTripStore = create<TripState>()(
               title: nextTitle,
               note: typeof expenseData.note === 'string' ? expenseData.note.trim() : expense.note,
               attachments: nextAttachments,
-              localCurrency: expenseData.localCurrency !== undefined ? expenseData.localCurrency : expense.localCurrency,
-              localAmount: expenseData.localAmount !== undefined ? (expenseData.localAmount ? Number(expenseData.localAmount) : undefined) : expense.localAmount,
-              exchangeRate: expenseData.exchangeRate !== undefined ? (expenseData.exchangeRate ? Number(expenseData.exchangeRate) : undefined) : expense.exchangeRate,
+              ...foreignCurrency,
               tags: expenseData.tags !== undefined ? expenseData.tags : expense.tags,
             };
           })
