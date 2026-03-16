@@ -3,7 +3,9 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CURRENCY, normalizeCurrency } from '../utils/currency';
 
-const STORAGE_VERSION = 4;
+const STORAGE_VERSION = 5;
+
+export type ExpenseEntryType = 'expense' | 'refund';
 
 export interface Category {
   id: string;
@@ -27,6 +29,23 @@ export interface Expense {
   tags?: string[];
 }
 
+export interface ExpenseTemplate {
+  id: string;
+  name: string;
+  title: string;
+  amount: number;
+  entryType: ExpenseEntryType;
+  categoryId: string;
+  note?: string;
+  localCurrency?: string;
+  localAmount?: number;
+  exchangeRate?: number;
+  tags?: string[];
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt?: string;
+}
+
 export interface ExpenseAttachment {
   id: string;
   name: string;
@@ -48,6 +67,7 @@ export interface Trip {
 interface TripState {
   trips: Trip[];
   expenses: Expense[];
+  expenseTemplates: ExpenseTemplate[];
   categories: Category[];
   currency: string;
 
@@ -65,6 +85,10 @@ interface TripState {
   updateExpense: (id: string, expense: Partial<Expense>) => void;
   deleteExpense: (id: string) => void;
 
+  addExpenseTemplate: (template: Omit<ExpenseTemplate, 'id' | 'createdAt' | 'updatedAt' | 'lastUsedAt'>) => void;
+  deleteExpenseTemplate: (id: string) => void;
+  touchExpenseTemplate: (id: string) => void;
+
   addCategory: (category: Omit<Category, 'id'>) => void;
 
   // Computed helpers to be used inside components
@@ -75,6 +99,7 @@ interface TripState {
 type PersistedTripState = {
   trips?: unknown;
   expenses?: unknown;
+  expenseTemplates?: unknown;
   categories?: unknown;
   currency?: unknown;
 };
@@ -131,6 +156,10 @@ const normalizePositiveNumber = (value: unknown) => {
   }
 
   return numericValue;
+};
+
+const normalizeEntryType = (value: unknown): ExpenseEntryType => {
+  return value === 'refund' ? 'refund' : 'expense';
 };
 
 const resolveForeignCurrencyFields = (
@@ -221,6 +250,44 @@ const normalizePersistedCategory = (raw: any): Category | null => {
     name,
     icon,
     color,
+  };
+};
+
+const normalizePersistedTemplate = (
+  raw: any,
+  categoryIdSet: Set<string>
+): ExpenseTemplate | null => {
+  const name = normalizeName(raw?.name);
+  const title = normalizeName(raw?.title) || 'Expense';
+  const categoryId = typeof raw?.categoryId === 'string' ? raw.categoryId : '';
+  const amount = normalizePositiveNumber(raw?.amount);
+  const createdAt = toNormalizedIso(raw?.createdAt) || new Date().toISOString();
+  const updatedAt = toNormalizedIso(raw?.updatedAt) || createdAt;
+  const lastUsedAt = toNormalizedIso(raw?.lastUsedAt) || undefined;
+
+  if (!name || !categoryIdSet.has(categoryId) || amount === undefined) {
+    return null;
+  }
+
+  const foreignCurrency = resolveForeignCurrencyFields(
+    raw?.localCurrency,
+    raw?.localAmount,
+    raw?.exchangeRate
+  );
+
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : `tpl-${generateId()}`,
+    name,
+    title,
+    amount,
+    entryType: normalizeEntryType(raw?.entryType),
+    categoryId,
+    note: typeof raw?.note === 'string' ? raw.note.trim() : undefined,
+    ...foreignCurrency,
+    tags: Array.isArray(raw?.tags) ? raw.tags.filter((tag: any): tag is string => typeof tag === 'string' && tag.trim() !== '') : undefined,
+    createdAt,
+    updatedAt,
+    lastUsedAt,
   };
 };
 
@@ -321,9 +388,23 @@ const migratePersistedState = (persistedState: unknown): Partial<TripState> => {
     .map((expense) => normalizePersistedExpense(expense, tripIdSet, categoryIdSet))
     .filter((expense): expense is Expense => Boolean(expense));
 
+  const rawTemplates = Array.isArray(state.expenseTemplates) ? state.expenseTemplates : [];
+  const expenseTemplates = rawTemplates
+    .map((template) => normalizePersistedTemplate(template, categoryIdSet))
+    .filter((template): template is ExpenseTemplate => Boolean(template))
+    .filter((template, index, all) => {
+      return all.findIndex((item) => item.name.toLowerCase() === template.name.toLowerCase()) === index;
+    })
+    .sort((a, b) => {
+      const left = new Date(b.lastUsedAt || b.updatedAt).getTime();
+      const right = new Date(a.lastUsedAt || a.updatedAt).getTime();
+      return left - right;
+    });
+
   return {
     trips,
     expenses,
+    expenseTemplates,
     categories,
     currency: normalizeCurrency(
       typeof state.currency === 'string' ? state.currency : DEFAULT_CURRENCY
@@ -336,6 +417,7 @@ export const useTripStore = create<TripState>()(
     (set, get) => ({
       trips: [],
       expenses: [],
+      expenseTemplates: [],
       categories: DEFAULT_CATEGORIES,
       currency: DEFAULT_CURRENCY,
 
@@ -534,6 +616,120 @@ export const useTripStore = create<TripState>()(
         };
       }),
 
+      addExpenseTemplate: (templateData) => set((state) => {
+        const name = normalizeName(templateData.name);
+        const title = normalizeName(templateData.title) || 'Expense';
+        const categoryId = typeof templateData.categoryId === 'string' ? templateData.categoryId : '';
+        const amount = normalizePositiveNumber(templateData.amount);
+        const hasCategory = state.categories.some((category) => category.id === categoryId);
+
+        if (!name || !hasCategory || amount === undefined) {
+          return state;
+        }
+
+        const entryType = normalizeEntryType(templateData.entryType);
+        const foreignCurrency = resolveForeignCurrencyFields(
+          templateData.localCurrency,
+          templateData.localAmount,
+          templateData.exchangeRate
+        );
+        const now = new Date().toISOString();
+        const normalizedTags = Array.isArray(templateData.tags)
+          ? templateData.tags
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((tag) => tag.trim())
+            .filter(Boolean)
+          : undefined;
+        const existingTemplate = state.expenseTemplates.find(
+          (template) => template.name.toLowerCase() === name.toLowerCase()
+        );
+
+        if (existingTemplate) {
+          return {
+            expenseTemplates: state.expenseTemplates
+              .map((template) => {
+                if (template.id !== existingTemplate.id) {
+                  return template;
+                }
+
+                return {
+                  ...template,
+                  name,
+                  title,
+                  amount,
+                  entryType,
+                  categoryId,
+                  note: typeof templateData.note === 'string' ? templateData.note.trim() : undefined,
+                  ...foreignCurrency,
+                  tags: normalizedTags,
+                  updatedAt: now,
+                };
+              })
+              .sort((a, b) => {
+                return new Date(b.lastUsedAt || b.updatedAt).getTime() - new Date(a.lastUsedAt || a.updatedAt).getTime();
+              }),
+          };
+        }
+
+        const nextTemplate: ExpenseTemplate = {
+          id: `tpl-${generateId()}`,
+          name,
+          title,
+          amount,
+          entryType,
+          categoryId,
+          note: typeof templateData.note === 'string' ? templateData.note.trim() : undefined,
+          ...foreignCurrency,
+          tags: normalizedTags,
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        return {
+          expenseTemplates: [nextTemplate, ...state.expenseTemplates]
+            .sort((a, b) => {
+              return new Date(b.lastUsedAt || b.updatedAt).getTime() - new Date(a.lastUsedAt || a.updatedAt).getTime();
+            }),
+        };
+      }),
+
+      deleteExpenseTemplate: (id) => set((state) => {
+        if (!state.expenseTemplates.some((template) => template.id === id)) {
+          return state;
+        }
+
+        return {
+          expenseTemplates: state.expenseTemplates.filter((template) => template.id !== id),
+        };
+      }),
+
+      touchExpenseTemplate: (id) => set((state) => {
+        const hasTemplate = state.expenseTemplates.some((template) => template.id === id);
+        if (!hasTemplate) {
+          return state;
+        }
+
+        const now = new Date().toISOString();
+
+        return {
+          expenseTemplates: state.expenseTemplates
+            .map((template) => {
+              if (template.id !== id) {
+                return template;
+              }
+
+              return {
+                ...template,
+                lastUsedAt: now,
+                updatedAt: now,
+              };
+            })
+            .sort((a, b) => {
+              return new Date(b.lastUsedAt || b.updatedAt).getTime() - new Date(a.lastUsedAt || a.updatedAt).getTime();
+            }),
+        };
+      }),
+
       addCategory: (categoryData) => set((state) => {
         const name = normalizeName(categoryData.name);
         const icon = normalizeName(categoryData.icon);
@@ -586,6 +782,7 @@ export const useTripStore = create<TripState>()(
       partialize: (state) => ({
         trips: state.trips,
         expenses: state.expenses,
+        expenseTemplates: state.expenseTemplates,
         categories: state.categories,
         currency: state.currency,
       }),

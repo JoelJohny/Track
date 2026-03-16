@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Dimensions,
@@ -43,7 +43,7 @@ import { Border, Colors, Sizing } from '../constants/theme';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { useColorScheme } from '../hooks/use-color-scheme';
-import { useTripStore, type ExpenseAttachment } from '../store/useTripStore';
+import { useTripStore, type ExpenseAttachment, type ExpenseTemplate } from '../store/useTripStore';
 import { getCategoryIconByName } from '../utils/categoryIcons';
 import { getCurrencySymbol } from '../utils/currency';
 
@@ -188,6 +188,10 @@ export default function AddExpenseScreen() {
   const expenses = useTripStore((state) => state.expenses);
   const addExpense = useTripStore((state) => state.addExpense);
   const updateExpense = useTripStore((state) => state.updateExpense);
+  const expenseTemplates = useTripStore((state) => state.expenseTemplates);
+  const addExpenseTemplate = useTripStore((state) => state.addExpenseTemplate);
+  const deleteExpenseTemplate = useTripStore((state) => state.deleteExpenseTemplate);
+  const touchExpenseTemplate = useTripStore((state) => state.touchExpenseTemplate);
   const currency = useTripStore((state) => state.currency);
   const storeSelectedCategoryId = useTripStore((state) => state._selectedCategoryId);
   const setSelectedCategoryId = useTripStore((state) => state.setSelectedCategoryId);
@@ -216,6 +220,8 @@ export default function AddExpenseScreen() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAddingAttachment, setIsAddingAttachment] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [selectedFileUri, setSelectedFileUri] = useState<{ uri: string; type: 'image' | 'pdf' } | null>(null);
 
   const absoluteAmount = Math.abs(parseFloat(amount) || 0);
@@ -253,6 +259,22 @@ export default function AddExpenseScreen() {
   }, [convertedAmount, isMultiCurrency]);
 
   const quickCategories = categories.slice(0, 4);
+  const validCategoryIdSet = useMemo(() => {
+    return new Set(categories.map((category) => category.id));
+  }, [categories]);
+  const templateList = useMemo(() => {
+    return expenseTemplates
+      .filter((template) => validCategoryIdSet.has(template.categoryId))
+      .slice(0, 8);
+  }, [expenseTemplates, validCategoryIdSet]);
+
+  const parseTags = () => {
+    const parsedTags = tagsText
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    return parsedTags.length > 0 ? parsedTags : undefined;
+  };
 
   const handleAmountChange = (text: string) => {
     setAmount(sanitizeAmount(text));
@@ -280,6 +302,100 @@ export default function AddExpenseScreen() {
     }
 
     setIsMultiCurrency(true);
+  };
+
+  const handleApplyTemplate = (template: ExpenseTemplate) => {
+    setActiveTemplateId(template.id);
+    setEntryType(template.entryType);
+    setTitle(template.title);
+    setAmount(sanitizeAmount(template.amount.toFixed(2)));
+    setSelectedCategory(template.categoryId);
+    setNote(template.note || '');
+    setTagsText(template.tags?.join(', ') || '');
+
+    if (template.localCurrency && template.localAmount && template.exchangeRate) {
+      setIsMultiCurrency(true);
+      setLocalCurrency(template.localCurrency);
+      setLocalAmount(sanitizeDecimal(template.localAmount.toString(), 2));
+      setExchangeRate(sanitizeDecimal(template.exchangeRate.toString(), 6));
+    } else {
+      setIsMultiCurrency(false);
+      setLocalCurrency('');
+      setLocalAmount('');
+      setExchangeRate('');
+    }
+
+    touchExpenseTemplate(template.id);
+  };
+
+  const handleDeleteTemplate = (template: ExpenseTemplate) => {
+    Alert.alert(
+      'Delete template?',
+      `Remove "${template.name}" from recurring templates?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteExpenseTemplate(template.id);
+            if (activeTemplateId === template.id) {
+              setActiveTemplateId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleSaveTemplate = () => {
+    const normalizedName = templateName.trim();
+    const normalizedLocalCurrency = sanitizeCurrencyCode(localCurrency);
+    const localAmountValue = parseFloat(localAmount);
+    const exchangeRateValue = parseFloat(exchangeRate);
+    const hasValidLocalAmount = Number.isFinite(localAmountValue) && localAmountValue > 0;
+    const hasValidExchangeRate = Number.isFinite(exchangeRateValue) && exchangeRateValue > 0;
+
+    if (!normalizedName) {
+      Alert.alert('Template name required', 'Enter a short template name before saving.');
+      return;
+    }
+
+    if (!selectedCategory) {
+      Alert.alert('Category required', 'Pick a category before saving this template.');
+      return;
+    }
+
+    let templateAmount = absoluteAmount;
+    if (isMultiCurrency) {
+      if (!normalizedLocalCurrency || !hasValidLocalAmount || !hasValidExchangeRate) {
+        Alert.alert('Foreign currency incomplete', 'Fill local currency, local amount, and rate before saving this template.');
+        return;
+      }
+
+      templateAmount = Number((localAmountValue * exchangeRateValue).toFixed(2));
+    }
+
+    if (templateAmount <= 0) {
+      Alert.alert('Amount required', 'Enter an amount greater than 0 before saving this template.');
+      return;
+    }
+
+    addExpenseTemplate({
+      name: normalizedName,
+      title: title.trim() || (entryType === 'refund' ? 'Refund' : 'Expense'),
+      amount: templateAmount,
+      entryType,
+      categoryId: selectedCategory,
+      note: note.trim() || undefined,
+      tags: parseTags(),
+      localCurrency: isMultiCurrency ? normalizedLocalCurrency : undefined,
+      localAmount: isMultiCurrency ? localAmountValue : undefined,
+      exchangeRate: isMultiCurrency ? exchangeRateValue : undefined,
+    });
+
+    setTemplateName('');
+    Alert.alert('Template saved', 'This recurring template is now ready to apply.');
   };
 
   const handleDateSelect = (day: DateData) => {
@@ -524,7 +640,7 @@ export default function AddExpenseScreen() {
         categoryId: selectedCategory,
         note,
         attachments: normalizedAttachments,
-        tags: tagsText ? tagsText.split(',').map(t => t.trim()).filter(Boolean) : undefined,
+        tags: parseTags(),
       };
 
       if (isMultiCurrency && hasValidLocalAmount && hasValidExchangeRate && normalizedLocalCurrency) {
@@ -671,6 +787,86 @@ export default function AddExpenseScreen() {
               )}
             </View>
           </View>
+
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>RECURRING TEMPLATES</Text>
+          </View>
+
+          <View style={styles.templateComposer}>
+            <Input
+              label="TEMPLATE NAME"
+              placeholder="Coffee run, Daily commute"
+              value={templateName}
+              onChangeText={setTemplateName}
+              editable={!isSubmitting && !isAddingAttachment}
+              containerStyle={styles.templateNameInput}
+            />
+            <Button
+              title="Save as Template"
+              variant="outline"
+              size="sm"
+              onPress={handleSaveTemplate}
+              disabled={isSubmitting || isAddingAttachment}
+              style={styles.saveTemplateButton}
+            />
+          </View>
+
+          {templateList.length === 0 ? (
+            <View style={[styles.templateEmptyState, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Text style={[styles.templateEmptyText, { color: theme.textMuted }]}>No templates yet. Save one to reuse frequent expenses instantly.</Text>
+            </View>
+          ) : (
+            <>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.templateScrollContent}
+                style={styles.templateScroll}
+              >
+                {templateList.map((template) => {
+                  const templateCategory = categories.find((category) => category.id === template.categoryId);
+                  const isActiveTemplate = activeTemplateId === template.id;
+
+                  return (
+                    <TouchableOpacity
+                      key={template.id}
+                      style={[
+                        styles.templateChip,
+                        {
+                          backgroundColor: isActiveTemplate ? theme.primary : theme.surface,
+                          borderColor: isActiveTemplate ? theme.primary : theme.border,
+                        },
+                      ]}
+                      onPress={() => handleApplyTemplate(template)}
+                      onLongPress={() => handleDeleteTemplate(template)}
+                      delayLongPress={300}
+                      disabled={isSubmitting || isAddingAttachment}
+                    >
+                      <Text
+                        style={[
+                          styles.templateChipName,
+                          { color: isActiveTemplate ? '#fff' : theme.text },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {template.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.templateChipMeta,
+                          { color: isActiveTemplate ? '#fff' : theme.textMuted },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {templateCategory?.name || 'Category'} • {currencySymbol}{template.amount.toFixed(2)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+              <Text style={[styles.templateHint, { color: theme.textMuted }]}>Tap to apply template. Long-press to delete.</Text>
+            </>
+          )}
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>CATEGORY</Text>
@@ -1095,6 +1291,56 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 12,
     fontWeight: '600',
+  },
+  templateComposer: {
+    marginBottom: Sizing.md,
+  },
+  templateNameInput: {
+    marginBottom: Sizing.sm,
+  },
+  saveTemplateButton: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: Sizing.lg,
+  },
+  templateEmptyState: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.md,
+    paddingVertical: Sizing.sm,
+    marginBottom: Sizing.lg,
+  },
+  templateEmptyText: {
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  templateScroll: {
+    marginBottom: Sizing.xs,
+  },
+  templateScrollContent: {
+    gap: Sizing.sm,
+    paddingRight: Sizing.md,
+  },
+  templateChip: {
+    borderWidth: 1,
+    borderRadius: Border.md,
+    paddingVertical: Sizing.sm,
+    paddingHorizontal: Sizing.md,
+    minWidth: 160,
+    maxWidth: 220,
+    gap: 2,
+  },
+  templateChipName: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  templateChipMeta: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  templateHint: {
+    fontSize: 12,
+    marginBottom: Sizing.xl,
   },
   sectionHeader: {
     marginBottom: Sizing.md,

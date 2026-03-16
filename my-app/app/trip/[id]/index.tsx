@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Plus, Pencil, Trash2 } from 'lucide-react-native';
+import { AlertTriangle, ArrowLeft, Plus, Pencil, Trash2 } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -11,6 +11,7 @@ import { useTripStore } from '../../../store/useTripStore';
 import { Card } from '../../../components/Card';
 import { formatCurrencyValue } from '../../../utils/currency';
 import { getCategoryIconByName } from '../../../utils/categoryIcons';
+import { computeBudgetForecast, getBudgetRiskLabel, getBudgetRiskMessage } from '../../../utils/budgetForecast';
 
 export default function TripDashboard() {
   const { id } = useLocalSearchParams();
@@ -34,6 +35,19 @@ export default function TripDashboard() {
   const totalSpent = useMemo(() => {
     return tripExpenses.reduce((sum, expense) => sum + expense.amount, 0);
   }, [tripExpenses]);
+
+  const forecast = useMemo(() => {
+    if (!trip) {
+      return null;
+    }
+
+    return computeBudgetForecast({
+      startDate: trip.startDate,
+      endDate: trip.endDate,
+      budget: trip.budget,
+      spent: totalSpent,
+    });
+  }, [trip, totalSpent]);
 
   const recentExpenses = useMemo(() => {
     return tripExpenses.slice(0, 5);
@@ -72,11 +86,14 @@ export default function TripDashboard() {
     );
   };
 
-  // Rough daily average calculation
-  const start = new Date(trip.startDate).getTime();
-  const end = new Date(trip.endDate).getTime();
-  const days = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
-  const dailyAverage = totalSpent / days;
+  const dailyAverage = totalSpent / Math.max(1, forecast?.totalDays || 1);
+  const warningColor = theme.category.orange;
+  const riskTone = forecast?.riskLevel === 'risk'
+    ? theme.danger
+    : forecast?.riskLevel === 'watch'
+      ? warningColor
+      : theme.success;
+  const riskLabel = getBudgetRiskLabel(forecast?.riskLevel || 'safe');
 
   // Simple analytics logic mapping categories to total amounts
   const analyticsData = categories.map(cat => {
@@ -122,12 +139,65 @@ export default function TripDashboard() {
               <Text style={styles.badgeText}>{formatCurrency(dailyAverage)}/Day</Text>
             </View>
             <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-              <Text style={styles.badgeText}>• {totalSpent <= trip.budget ? 'On Track' : 'Over Budget'}</Text>
+              <Text style={styles.badgeText}>• Forecast: {riskLabel}</Text>
             </View>
           </View>
         </View>
 
         <View style={[styles.scrollContent, { backgroundColor: theme.background }]}>
+          {forecast && (
+            <Card style={[styles.forecastCard, { borderColor: `${riskTone}30`, backgroundColor: `${riskTone}10` }]}>
+              <View style={styles.forecastHeader}>
+                <View>
+                  <Text style={[styles.forecastTitle, { color: theme.text }]}>Smart Budget Forecast</Text>
+                  <Text style={[styles.forecastSubtitle, { color: theme.textMuted }]}>
+                    Day {forecast.elapsedDays} of {forecast.totalDays} tracked
+                  </Text>
+                </View>
+                <View style={[styles.riskBadge, { backgroundColor: `${riskTone}20` }]}>
+                  <Text style={[styles.riskBadgeText, { color: riskTone }]}>{riskLabel}</Text>
+                </View>
+              </View>
+
+              <View style={styles.forecastMetricsRow}>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Projected Total</Text>
+                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
+                    {formatCurrency(forecast.projectedTotal)}
+                  </Text>
+                </View>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>
+                    {forecast.projectedOverrun > 0 ? 'Projected Overrun' : 'Projected Headroom'}
+                  </Text>
+                  <Text style={[styles.forecastMetricValue, { color: forecast.projectedOverrun > 0 ? theme.danger : theme.success }]}>
+                    {formatCurrency(Math.abs(forecast.projectedOverrun))}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.forecastMetricsRow}>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Burn Rate / Day</Text>
+                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
+                    {formatCurrency(forecast.burnRatePerDay)}
+                  </Text>
+                </View>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Recommended Daily Limit</Text>
+                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
+                    {formatCurrency(forecast.recommendedDailyLimit)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.riskAlert, { backgroundColor: `${riskTone}18` }]}>
+                <AlertTriangle size={14} color={riskTone} />
+                <Text style={[styles.riskAlertText, { color: riskTone }]}>{getBudgetRiskMessage(forecast)}</Text>
+              </View>
+            </Card>
+          )}
+
           <Card style={styles.analyticsCard}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Analytics</Text>
@@ -307,6 +377,63 @@ const styles = StyleSheet.create({
   },
   analyticsCard: {
     marginBottom: Sizing.xl,
+  },
+  forecastCard: {
+    borderWidth: 1,
+    marginBottom: Sizing.md,
+    gap: Sizing.md,
+  },
+  forecastHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  forecastTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  forecastSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  riskBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Border.pill,
+  },
+  riskBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  forecastMetricsRow: {
+    flexDirection: 'row',
+    gap: Sizing.md,
+  },
+  forecastMetric: {
+    flex: 1,
+    gap: 4,
+  },
+  forecastMetricLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  forecastMetricValue: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  riskAlert: {
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.sm,
+    paddingVertical: Sizing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Sizing.xs,
+  },
+  riskAlertText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
   },
   sectionHeader: {
     flexDirection: 'row',
