@@ -1,19 +1,56 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform, TextInput, Modal, Alert } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Calendar, AlignLeft, Check } from 'lucide-react-native';
+import {
+  AlignLeft,
+  ArrowLeft,
+  Calendar,
+  Check,
+  Eye,
+  File as FileIcon,
+  FileImage,
+  FileText,
+  FolderOpen,
+  ImagePlus,
+  Paperclip,
+  Trash2,
+} from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Calendar as CalendarView, DateData } from 'react-native-calendars';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as ImagePicker from 'expo-image-picker';
 
-import { Colors, Sizing, Border } from '../constants/theme';
-import { useColorScheme } from '../hooks/use-color-scheme';
-import { useTripStore } from '../store/useTripStore';
-import { Input } from '../components/Input';
+import { Border, Colors, Sizing } from '../constants/theme';
 import { Button } from '../components/Button';
-import { getCurrencySymbol } from '../utils/currency';
+import { Input } from '../components/Input';
+import { useColorScheme } from '../hooks/use-color-scheme';
+import { useTripStore, type ExpenseAttachment } from '../store/useTripStore';
 import { getCategoryIconByName } from '../utils/categoryIcons';
+import { getCurrencySymbol } from '../utils/currency';
 
 type EntryType = 'expense' | 'refund';
+
+type PickerAsset = {
+  uri: string;
+  name?: string | null;
+  mimeType?: string | null;
+  size?: number | null;
+};
+
+const ATTACHMENT_DIRECTORY_NAME = 'expense-attachments';
 
 const toDateInput = (isoDate: string) => {
   const date = new Date(isoDate);
@@ -46,6 +83,80 @@ const sanitizeAmount = (value: string) => {
   return `${whole}.${rest.join('').slice(0, 2)}`;
 };
 
+const createAttachmentId = () => {
+  return `att-${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36)}`;
+};
+
+const sanitizeFileName = (value: string) => {
+  const sanitized = value
+    .trim()
+    .replace(/[^a-zA-Z0-9._()\- ]/g, '_')
+    .replace(/\s+/g, ' ');
+
+  return sanitized || `attachment-${Date.now()}`;
+};
+
+const getFileNameFromUri = (uri: string) => {
+  const candidate = uri.split('/').pop()?.split('?')[0] || '';
+  if (!candidate) {
+    return `attachment-${Date.now()}`;
+  }
+
+  try {
+    return decodeURIComponent(candidate);
+  } catch {
+    return candidate;
+  }
+};
+
+const isImageAttachment = (attachment: ExpenseAttachment) => {
+  if (attachment.mimeType?.startsWith('image/')) {
+    return true;
+  }
+
+  return /\.(jpg|jpeg|png|webp|gif|bmp|heic|heif)$/i.test(attachment.name);
+};
+
+const getAttachmentLabel = (attachment: ExpenseAttachment) => {
+  if (isImageAttachment(attachment)) {
+    return 'Image';
+  }
+
+  if (attachment.mimeType?.includes('pdf') || /\.pdf$/i.test(attachment.name)) {
+    return 'PDF';
+  }
+
+  if (attachment.mimeType) {
+    const [, subtype] = attachment.mimeType.split('/');
+    if (subtype) {
+      return subtype.toUpperCase();
+    }
+  }
+
+  const extension = attachment.name.split('.').pop();
+  if (extension && extension !== attachment.name) {
+    return extension.toUpperCase();
+  }
+
+  return 'File';
+};
+
+const formatAttachmentSize = (size?: number) => {
+  if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) {
+    return '';
+  }
+
+  if (size < 1024) {
+    return `${size} B`;
+  }
+
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 export default function AddExpenseScreen() {
   const { tripId, expenseId } = useLocalSearchParams();
   const selectedTripId = typeof tripId === 'string' ? tripId : '';
@@ -53,52 +164,49 @@ export default function AddExpenseScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
 
-  const categories = useTripStore(state => state.categories);
-  const expenses = useTripStore(state => state.expenses);
-  const addExpense = useTripStore(state => state.addExpense);
-  const updateExpense = useTripStore(state => state.updateExpense);
-  const currency = useTripStore(state => state.currency);
-  const storeSelectedCategoryId = useTripStore(state => state._selectedCategoryId);
-  const setSelectedCategoryId = useTripStore(state => state.setSelectedCategoryId);
+  const categories = useTripStore((state) => state.categories);
+  const expenses = useTripStore((state) => state.expenses);
+  const addExpense = useTripStore((state) => state.addExpense);
+  const updateExpense = useTripStore((state) => state.updateExpense);
+  const currency = useTripStore((state) => state.currency);
+  const storeSelectedCategoryId = useTripStore((state) => state._selectedCategoryId);
+  const setSelectedCategoryId = useTripStore((state) => state.setSelectedCategoryId);
 
-  // Check if editing
   const isEditing = selectedExpenseId.length > 0;
-  const existingExpense = isEditing
-    ? expenses.find(e => e.id === selectedExpenseId)
-    : null;
+  const existingExpense = isEditing ? expenses.find((expense) => expense.id === selectedExpenseId) : null;
 
   const [amount, setAmount] = useState(existingExpense ? Math.abs(existingExpense.amount).toString() : '');
-  const [entryType, setEntryType] = useState<EntryType>(existingExpense && existingExpense.amount < 0 ? 'refund' : 'expense');
+  const [entryType, setEntryType] = useState<EntryType>(
+    existingExpense && existingExpense.amount < 0 ? 'refund' : 'expense'
+  );
   const [title, setTitle] = useState(existingExpense?.title || '');
   const [note, setNote] = useState(existingExpense?.note || '');
   const [date, setDate] = useState(
-    existingExpense
-      ? toDateInput(existingExpense.date)
-      : new Date().toISOString().slice(0, 10)
+    existingExpense ? toDateInput(existingExpense.date) : new Date().toISOString().slice(0, 10)
   );
   const [selectedCategory, setSelectedCategory] = useState<string>(
     existingExpense?.categoryId || categories[0]?.id || ''
   );
+  const [attachments, setAttachments] = useState<ExpenseAttachment[]>(existingExpense?.attachments || []);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAddingAttachment, setIsAddingAttachment] = useState(false);
 
   const absoluteAmount = Math.abs(parseFloat(amount) || 0);
   const signedAmount = entryType === 'refund' ? -absoluteAmount : absoluteAmount;
-  const canSubmit = absoluteAmount > 0 && !!selectedCategory && !isSubmitting;
+  const canSubmit = absoluteAmount > 0 && !!selectedCategory && !isSubmitting && !isAddingAttachment;
 
   const currencySymbol = getCurrencySymbol(currency);
 
-  // Handle returning from select-category with a chosen category (via store)
   useEffect(() => {
     if (storeSelectedCategoryId) {
       setSelectedCategory(storeSelectedCategoryId);
-      setSelectedCategoryId(null); // Clear it after reading
+      setSelectedCategoryId(null);
     }
   }, [setSelectedCategoryId, storeSelectedCategoryId]);
 
   const quickCategories = categories.slice(0, 4);
 
-  // Format amount input helper
   const handleAmountChange = (text: string) => {
     setAmount(sanitizeAmount(text));
   };
@@ -106,6 +214,173 @@ export default function AddExpenseScreen() {
   const handleDateSelect = (day: DateData) => {
     setDate(day.dateString);
     setIsCalendarOpen(false);
+  };
+
+  const ensureAttachmentDirectory = async () => {
+    if (!FileSystem.documentDirectory) {
+      return null;
+    }
+
+    const attachmentDirectory = `${FileSystem.documentDirectory}${ATTACHMENT_DIRECTORY_NAME}`;
+    const directoryInfo = await FileSystem.getInfoAsync(attachmentDirectory);
+
+    if (!directoryInfo.exists) {
+      await FileSystem.makeDirectoryAsync(attachmentDirectory, { intermediates: true });
+    }
+
+    return attachmentDirectory;
+  };
+
+  const createAttachmentFromAsset = async (asset: PickerAsset): Promise<ExpenseAttachment> => {
+    const sourceName = asset.name?.trim() || getFileNameFromUri(asset.uri);
+    const normalizedName = sanitizeFileName(sourceName);
+    let nextUri = asset.uri;
+
+    if (asset.uri.startsWith('file://')) {
+      try {
+        const attachmentDirectory = await ensureAttachmentDirectory();
+        if (attachmentDirectory) {
+          const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${normalizedName}`;
+          const destination = `${attachmentDirectory}/${uniqueName}`;
+          await FileSystem.copyAsync({ from: asset.uri, to: destination });
+          nextUri = destination;
+        }
+      } catch {
+        nextUri = asset.uri;
+      }
+    }
+
+    return {
+      id: createAttachmentId(),
+      name: normalizedName,
+      uri: nextUri,
+      mimeType: asset.mimeType || undefined,
+      size: typeof asset.size === 'number' && Number.isFinite(asset.size) ? asset.size : undefined,
+    };
+  };
+
+  const appendAttachments = async (assets: PickerAsset[]) => {
+    if (assets.length === 0) {
+      return;
+    }
+
+    const nextAttachments = await Promise.all(
+      assets
+        .filter((asset) => typeof asset.uri === 'string' && asset.uri.length > 0)
+        .map((asset) => createAttachmentFromAsset(asset))
+    );
+
+    if (nextAttachments.length === 0) {
+      return;
+    }
+
+    setAttachments((current) => [...current, ...nextAttachments]);
+  };
+
+  const handleAddImageAttachment = async () => {
+    if (isSubmitting || isAddingAttachment) {
+      return;
+    }
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permission needed', 'Allow photo library access to attach images.');
+      return;
+    }
+
+    setIsAddingAttachment(true);
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 0.9,
+      });
+
+      if (result.canceled) {
+        return;
+      }
+
+      await appendAttachments(
+        result.assets.map((asset) => ({
+          uri: asset.uri,
+          name: asset.fileName,
+          mimeType: asset.mimeType,
+          size: asset.fileSize,
+        }))
+      );
+    } catch {
+      Alert.alert('Unable to attach image', 'Please try selecting the image again.');
+    } finally {
+      setIsAddingAttachment(false);
+    }
+  };
+
+  const handleAddFileAttachment = async () => {
+    if (isSubmitting || isAddingAttachment) {
+      return;
+    }
+
+    setIsAddingAttachment(true);
+
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+        multiple: true,
+      });
+
+      if (result.canceled) {
+        return;
+      }
+
+      await appendAttachments(
+        result.assets.map((asset) => ({
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType,
+          size: asset.size,
+        }))
+      );
+    } catch {
+      Alert.alert('Unable to attach file', 'Please try selecting the file again.');
+    } finally {
+      setIsAddingAttachment(false);
+    }
+  };
+
+  const openAttachmentUri = async (uri: string) => {
+    const encodedUri = encodeURI(uri);
+
+    try {
+      await Linking.openURL(encodedUri);
+      return true;
+    } catch {
+      // Continue to platform-specific fallback.
+    }
+
+    if (Platform.OS === 'android' && encodedUri.startsWith('file://')) {
+      try {
+        const contentUri = await FileSystem.getContentUriAsync(encodedUri);
+        await Linking.openURL(contentUri);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  };
+
+  const handleViewAttachment = async (attachment: ExpenseAttachment) => {
+    const opened = await openAttachmentUri(attachment.uri);
+    if (!opened) {
+      Alert.alert('Unable to open file', 'Install a compatible app to open this file type and try again.');
+    }
+  };
+
+  const handleRemoveAttachment = (attachmentId: string) => {
+    setAttachments((current) => current.filter((attachment) => attachment.id !== attachmentId));
   };
 
   const handleSave = () => {
@@ -131,6 +406,7 @@ export default function AddExpenseScreen() {
 
     const isoDate = parsedDate.toISOString();
     const fallbackTitle = entryType === 'refund' ? 'Refund' : 'Expense';
+    const normalizedAttachments = attachments.length > 0 ? attachments : undefined;
 
     setIsSubmitting(true);
 
@@ -142,6 +418,7 @@ export default function AddExpenseScreen() {
           date: isoDate,
           categoryId: selectedCategory,
           note,
+          attachments: normalizedAttachments,
         });
       } else {
         if (!selectedTripId) {
@@ -156,6 +433,7 @@ export default function AddExpenseScreen() {
           date: isoDate,
           categoryId: selectedCategory,
           note,
+          attachments: normalizedAttachments,
         });
       }
 
@@ -165,14 +443,13 @@ export default function AddExpenseScreen() {
     }
   };
 
-  // Get current selected category details
-  const currentCategory = categories.find(c => c.id === selectedCategory);
+  const currentCategory = categories.find((category) => category.id === selectedCategory);
+  const attachmentCountLabel = `${attachments.length} attachment${attachments.length === 1 ? '' : 's'}`;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
-      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} disabled={isSubmitting}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} disabled={isSubmitting || isAddingAttachment}>
           <ArrowLeft color={theme.text} size={24} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.text }]}>
@@ -181,13 +458,8 @@ export default function AddExpenseScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingView style={styles.flexOne} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-
-          {/* Amount */}
           <View style={styles.amountSection}>
             <View style={styles.amountLabelRow}>
               <Text style={[styles.amountLabel, { color: theme.text }]}>Amount</Text>
@@ -198,14 +470,14 @@ export default function AddExpenseScreen() {
               <TouchableOpacity
                 style={[styles.typeButton, entryType === 'expense' && { backgroundColor: theme.primary }]}
                 onPress={() => setEntryType('expense')}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isAddingAttachment}
               >
                 <Text style={[styles.typeButtonText, { color: entryType === 'expense' ? '#fff' : theme.textMuted }]}>Expense</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.typeButton, entryType === 'refund' && { backgroundColor: theme.success }]}
                 onPress={() => setEntryType('refund')}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isAddingAttachment}
               >
                 <Text style={[styles.typeButtonText, { color: entryType === 'refund' ? '#fff' : theme.textMuted }]}>Refund</Text>
               </TouchableOpacity>
@@ -213,7 +485,9 @@ export default function AddExpenseScreen() {
 
             <View style={[styles.amountInputContainer, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <View style={[styles.signChip, { backgroundColor: entryType === 'refund' ? `${theme.success}20` : theme.primaryLight }]}>
-                <Text style={[styles.signChipText, { color: entryType === 'refund' ? theme.success : theme.primary }]}>{entryType === 'refund' ? '+' : '-'}</Text>
+                <Text style={[styles.signChipText, { color: entryType === 'refund' ? theme.success : theme.primary }]}>
+                  {entryType === 'refund' ? '+' : '-'}
+                </Text>
               </View>
               <Text style={[styles.currency, { color: theme.text }]}>{currencySymbol}</Text>
               <TextInput
@@ -224,7 +498,7 @@ export default function AddExpenseScreen() {
                 placeholder="0.00"
                 placeholderTextColor={theme.icon}
                 autoFocus={!isEditing}
-                editable={!isSubmitting}
+                editable={!isSubmitting && !isAddingAttachment}
               />
               <View style={[styles.currencySelect, { backgroundColor: theme.primaryLight }]}>
                 <Text style={[styles.currencyCode, { color: theme.primary }]}>{currency}</Text>
@@ -238,52 +512,60 @@ export default function AddExpenseScreen() {
             </Text>
           </View>
 
-          {/* Quick Category Select */}
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>CATEGORY</Text>
           </View>
 
           <View style={styles.categoryGrid}>
-            {quickCategories.map((cat) => {
-              const Icon = getCategoryIconByName(cat.icon);
-              const isSelected = selectedCategory === cat.id;
+            {quickCategories.map((category) => {
+              const Icon = getCategoryIconByName(category.icon);
+              const isSelected = selectedCategory === category.id;
 
               return (
                 <TouchableOpacity
-                  key={cat.id}
+                  key={category.id}
                   style={styles.categoryBadgeWrapper}
-                  onPress={() => setSelectedCategory(cat.id)}
-                  disabled={isSubmitting}
+                  onPress={() => setSelectedCategory(category.id)}
+                  disabled={isSubmitting || isAddingAttachment}
                 >
                   <View
                     style={[
                       styles.categoryOval,
-                      { backgroundColor: isSelected ? cat.color : cat.color + '15' }
+                      { backgroundColor: isSelected ? category.color : `${category.color}15` },
                     ]}
                   >
                     <View style={styles.categoryIconFrame}>
-                      <Icon color={isSelected ? '#fff' : cat.color} size={24} strokeWidth={2.1} />
+                      <Icon color={isSelected ? '#fff' : category.color} size={24} strokeWidth={2.1} />
                     </View>
                   </View>
-                  <Text style={[styles.categoryTitle, { color: theme.text }]} numberOfLines={1}>{cat.name}</Text>
+                  <Text style={[styles.categoryTitle, { color: theme.text }]} numberOfLines={1}>
+                    {category.name}
+                  </Text>
                 </TouchableOpacity>
-              )
+              );
             })}
           </View>
 
           <TouchableOpacity
             style={[styles.browseBtn, { backgroundColor: theme.primaryLight }]}
             onPress={() => router.push('/select-category')}
-            disabled={isSubmitting}
+            disabled={isSubmitting || isAddingAttachment}
           >
             <AlignLeft color={theme.primary} size={20} />
             <Text style={[styles.browseBtnText, { color: theme.primary }]}>Browse All Categories</Text>
           </TouchableOpacity>
 
-          {/* Selected Category Indicator */}
           {currentCategory && (
-            <View style={[styles.selectedCategoryBanner, { backgroundColor: currentCategory.color + '10', borderColor: currentCategory.color + '30' }]}>
-              <View style={[styles.selectedCatIcon, { backgroundColor: currentCategory.color + '20' }]}>
+            <View
+              style={[
+                styles.selectedCategoryBanner,
+                {
+                  backgroundColor: `${currentCategory.color}10`,
+                  borderColor: `${currentCategory.color}30`,
+                },
+              ]}
+            >
+              <View style={[styles.selectedCatIcon, { backgroundColor: `${currentCategory.color}20` }]}>
                 {(() => {
                   const Icon = getCategoryIconByName(currentCategory.icon);
                   return (
@@ -293,20 +575,17 @@ export default function AddExpenseScreen() {
                   );
                 })()}
               </View>
-              <Text style={[styles.selectedCatText, { color: theme.text }]}>
-                {currentCategory.name}
-              </Text>
+              <Text style={[styles.selectedCatText, { color: theme.text }]}>{currentCategory.name}</Text>
             </View>
           )}
 
-          {/* Details Form */}
           <View style={styles.formSection}>
             <Input
               label="MERCHANT"
               placeholder="Starbucks, Uber, etc."
               value={title}
               onChangeText={setTitle}
-              editable={!isSubmitting}
+              editable={!isSubmitting && !isAddingAttachment}
             />
 
             <View>
@@ -315,7 +594,7 @@ export default function AddExpenseScreen() {
                 style={[styles.dateButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
                 onPress={() => setIsCalendarOpen(true)}
                 activeOpacity={0.85}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isAddingAttachment}
               >
                 <Calendar color={theme.icon} size={20} />
                 <Text style={[styles.dateButtonText, { color: date ? theme.text : theme.textMuted }]}>{date || 'Select date'}</Text>
@@ -328,13 +607,115 @@ export default function AddExpenseScreen() {
               value={note}
               onChangeText={setNote}
               leftIcon={<AlignLeft color={theme.icon} size={20} />}
-              editable={!isSubmitting}
+              editable={!isSubmitting && !isAddingAttachment}
             />
-          </View>
 
+            <View style={styles.attachmentSection}>
+              <View style={styles.attachmentHeaderRow}>
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>ATTACHMENTS</Text>
+                <Text style={[styles.attachmentCount, { color: theme.textMuted }]}>{attachmentCountLabel}</Text>
+              </View>
+
+              <View style={styles.attachmentButtonRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.attachmentButton,
+                    {
+                      backgroundColor: theme.primaryLight,
+                      opacity: isSubmitting || isAddingAttachment ? 0.6 : 1,
+                    },
+                  ]}
+                  onPress={handleAddImageAttachment}
+                  disabled={isSubmitting || isAddingAttachment}
+                >
+                  <ImagePlus size={18} color={theme.primary} />
+                  <Text style={[styles.attachmentButtonText, { color: theme.primary }]}>Add Image</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.attachmentButton,
+                    {
+                      backgroundColor: theme.primaryLight,
+                      opacity: isSubmitting || isAddingAttachment ? 0.6 : 1,
+                    },
+                  ]}
+                  onPress={handleAddFileAttachment}
+                  disabled={isSubmitting || isAddingAttachment}
+                >
+                  <FolderOpen size={18} color={theme.primary} />
+                  <Text style={[styles.attachmentButtonText, { color: theme.primary }]}>Add File/PDF</Text>
+                </TouchableOpacity>
+              </View>
+
+              {isAddingAttachment && (
+                <Text style={[styles.attachmentProcessingText, { color: theme.textMuted }]}>Preparing attachment...</Text>
+              )}
+
+              {attachments.length === 0 ? (
+                <View style={[styles.emptyAttachmentState, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                  <Paperclip size={18} color={theme.icon} />
+                  <Text style={[styles.emptyAttachmentText, { color: theme.textMuted }]}>
+                    Attach receipts, images, PDFs, and any related file.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.attachmentList}>
+                  {attachments.map((attachment) => {
+                    const metaParts = [getAttachmentLabel(attachment), formatAttachmentSize(attachment.size)].filter(Boolean);
+                    const metaText = metaParts.join(' • ');
+                    const Icon = isImageAttachment(attachment)
+                      ? FileImage
+                      : attachment.mimeType?.includes('pdf') || /\.pdf$/i.test(attachment.name)
+                        ? FileText
+                        : FileIcon;
+
+                    return (
+                      <View
+                        key={attachment.id}
+                        style={[styles.attachmentItem, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                      >
+                        <View style={[styles.attachmentIconContainer, { backgroundColor: theme.primaryLight }]}>
+                          <Icon size={18} color={theme.primary} />
+                        </View>
+
+                        <View style={styles.attachmentInfo}>
+                          <Text style={[styles.attachmentName, { color: theme.text }]} numberOfLines={1}>
+                            {attachment.name}
+                          </Text>
+                          <Text style={[styles.attachmentMeta, { color: theme.textMuted }]} numberOfLines={1}>
+                            {metaText || 'File attachment'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.attachmentActions}>
+                          <TouchableOpacity
+                            style={[styles.attachmentIconButton, { backgroundColor: theme.primaryLight }]}
+                            onPress={() => {
+                              void handleViewAttachment(attachment);
+                            }}
+                            disabled={isSubmitting || isAddingAttachment}
+                          >
+                            <Eye size={15} color={theme.primary} />
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            style={[styles.attachmentIconButton, { backgroundColor: `${theme.danger}15` }]}
+                            onPress={() => handleRemoveAttachment(attachment.id)}
+                            disabled={isSubmitting || isAddingAttachment}
+                          >
+                            <Trash2 size={15} color={theme.danger} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          </View>
         </ScrollView>
 
-        {/* Footer Action */}
         <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
           <Button
             title={isEditing ? 'Update Expense' : 'Save Expense'}
@@ -351,7 +732,11 @@ export default function AddExpenseScreen() {
           <View style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
             <View style={styles.calendarHeader}>
               <Text style={[styles.calendarTitle, { color: theme.text }]}>Select Expense Date</Text>
-              <TouchableOpacity style={[styles.doneButton, { backgroundColor: theme.primaryLight }]} onPress={() => setIsCalendarOpen(false)} disabled={isSubmitting}>
+              <TouchableOpacity
+                style={[styles.doneButton, { backgroundColor: theme.primaryLight }]}
+                onPress={() => setIsCalendarOpen(false)}
+                disabled={isSubmitting || isAddingAttachment}
+              >
                 <Check size={16} color={theme.primary} />
                 <Text style={[styles.doneText, { color: theme.primary }]}>Done</Text>
               </TouchableOpacity>
@@ -392,6 +777,9 @@ export default function AddExpenseScreen() {
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  flexOne: {
     flex: 1,
   },
   header: {
@@ -587,6 +975,98 @@ const styles = StyleSheet.create({
   dateButtonText: {
     fontSize: 15,
     fontWeight: '500',
+  },
+  attachmentSection: {
+    marginTop: Sizing.xs,
+    marginBottom: Sizing.md,
+    gap: Sizing.sm,
+  },
+  attachmentHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  attachmentCount: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  attachmentButtonRow: {
+    flexDirection: 'row',
+    gap: Sizing.sm,
+  },
+  attachmentButton: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: Sizing.xs,
+    paddingVertical: 10,
+    borderRadius: Border.md,
+  },
+  attachmentButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  attachmentProcessingText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  emptyAttachmentState: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.md,
+    paddingVertical: Sizing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Sizing.sm,
+  },
+  emptyAttachmentText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  attachmentList: {
+    gap: Sizing.sm,
+  },
+  attachmentItem: {
+    borderWidth: 1,
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.sm,
+    paddingVertical: Sizing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Sizing.sm,
+  },
+  attachmentIconContainer: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  attachmentInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  attachmentName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  attachmentMeta: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  attachmentActions: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  attachmentIconButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   footer: {
     padding: Sizing.lg,

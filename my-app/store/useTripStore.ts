@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CURRENCY, normalizeCurrency } from '../utils/currency';
 
-const STORAGE_VERSION = 2;
+const STORAGE_VERSION = 3;
 
 export interface Category {
   id: string;
@@ -20,6 +20,15 @@ export interface Expense {
   date: string; // ISO string
   categoryId: string;
   note?: string;
+  attachments?: ExpenseAttachment[];
+}
+
+export interface ExpenseAttachment {
+  id: string;
+  name: string;
+  uri: string;
+  mimeType?: string;
+  size?: number;
 }
 
 export interface Trip {
@@ -106,6 +115,48 @@ const isValidHexColor = (value: unknown) => {
   return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim());
 };
 
+const normalizePersistedAttachment = (raw: any): ExpenseAttachment | null => {
+  const uri = typeof raw?.uri === 'string' ? raw.uri.trim() : '';
+  if (!uri) {
+    return null;
+  }
+
+  const fallbackName = uri.split('/').pop()?.split('?')[0] || 'Attachment';
+  const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : fallbackName;
+  const mimeType = typeof raw?.mimeType === 'string' && raw.mimeType.trim()
+    ? raw.mimeType.trim()
+    : undefined;
+  const rawSize = typeof raw?.size === 'number' ? raw.size : Number(raw?.size);
+
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : `att-${generateId()}`,
+    name,
+    uri,
+    mimeType,
+    size: Number.isFinite(rawSize) && rawSize >= 0 ? rawSize : undefined,
+  };
+};
+
+const normalizeExpenseAttachments = (value: unknown): ExpenseAttachment[] | undefined => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const attachments = value
+    .map(normalizePersistedAttachment)
+    .filter((attachment): attachment is ExpenseAttachment => Boolean(attachment));
+
+  if (attachments.length === 0) {
+    return undefined;
+  }
+
+  const uniqueAttachments = attachments.filter((attachment, index, all) => {
+    return all.findIndex((item) => item.uri === attachment.uri) === index;
+  });
+
+  return uniqueAttachments.length > 0 ? uniqueAttachments : undefined;
+};
+
 const normalizePersistedCategory = (raw: any): Category | null => {
   const name = normalizeName(raw?.name);
   const icon = normalizeName(raw?.icon);
@@ -176,6 +227,7 @@ const normalizePersistedExpense = (
     date,
     categoryId,
     note: typeof raw?.note === 'string' ? raw.note.trim() : undefined,
+    attachments: normalizeExpenseAttachments(raw?.attachments),
   };
 };
 
@@ -322,6 +374,7 @@ export const useTripStore = create<TripState>()(
         const amount = Number(expenseData.amount);
         const date = toNormalizedIso(expenseData.date);
         const title = normalizeName(expenseData.title) || 'Expense';
+        const attachments = normalizeExpenseAttachments(expenseData.attachments);
 
         if (!hasTrip || !hasCategory || !date || !Number.isFinite(amount) || amount === 0) {
           return state;
@@ -338,6 +391,7 @@ export const useTripStore = create<TripState>()(
               amount,
               date,
               note: typeof expenseData.note === 'string' ? expenseData.note.trim() : undefined,
+              attachments,
             }
           ]
         };
@@ -356,6 +410,9 @@ export const useTripStore = create<TripState>()(
         const nextTitle = typeof expenseData.title === 'string'
           ? normalizeName(expenseData.title) || 'Expense'
           : existingExpense.title;
+        const nextAttachments = expenseData.attachments === undefined
+          ? existingExpense.attachments
+          : normalizeExpenseAttachments(expenseData.attachments);
 
         const hasTrip = state.trips.some((trip) => trip.id === nextTripId);
         const hasCategory = state.categories.some((category) => category.id === nextCategoryId);
@@ -379,6 +436,7 @@ export const useTripStore = create<TripState>()(
               date: nextDate,
               title: nextTitle,
               note: typeof expenseData.note === 'string' ? expenseData.note.trim() : expense.note,
+              attachments: nextAttachments,
             };
           })
         };

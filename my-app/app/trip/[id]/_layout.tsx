@@ -5,6 +5,7 @@ export default function TripLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="activity" />
+      <Stack.Screen name="expense/[expenseId]" />
     </Stack>
   );
 }

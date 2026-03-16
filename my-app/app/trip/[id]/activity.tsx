@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Search, Plus, Pencil, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, Search, Plus, Pencil, Trash2, Eye } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -185,6 +185,17 @@ export default function ActivityScreen() {
                                                     {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
                                                 </Text>
                                                 <View style={styles.actionRow}>
+                                                    <TouchableOpacity
+                                                        style={[styles.actionBtn, { backgroundColor: theme.primaryLight }]}
+                                                        onPress={() =>
+                                                            router.push({
+                                                                pathname: '/trip/[id]/expense/[expenseId]',
+                                                                params: { id: tripId, expenseId: item.id },
+                                                            })
+                                                        }
+                                                    >
+                                                        <Eye size={14} color={theme.primary} />
+                                                    </TouchableOpacity>
                                                     <TouchableOpacity
                                                         style={[styles.actionBtn, { backgroundColor: theme.primaryLight }]}
                                                         onPress={() => router.push({ pathname: '/add-expense', params: { tripId, expenseId: item.id } })}

@@ -185,20 +185,31 @@ export default function TripDashboard() {
               const formattedAmount = formatCurrency(Math.abs(item.amount));
 
               return (
-                <Card padding="md" key={item.id} style={styles.activityCard}>
-                  <View style={[styles.iconBox, { backgroundColor: color + '20' }]}>
-                    <View style={styles.activityIconFrame}>
-                      <IconComponent color={color} size={24} strokeWidth={2.1} />
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.85}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/trip/[id]/expense/[expenseId]',
+                      params: { id: tripId, expenseId: item.id },
+                    })
+                  }
+                >
+                  <Card padding="md" style={styles.activityCard}>
+                    <View style={[styles.iconBox, { backgroundColor: color + '20' }]}>
+                      <View style={styles.activityIconFrame}>
+                        <IconComponent color={color} size={24} strokeWidth={2.1} />
+                      </View>
                     </View>
-                  </View>
-                  <View style={styles.activityInfo}>
-                    <Text style={[styles.activityTitle, { color: theme.text }]}>{item.title}</Text>
-                    <Text style={[styles.activityDate, { color: theme.textMuted }]}>{new Date(item.date).toLocaleDateString()}</Text>
-                  </View>
-                  <Text style={[styles.activityAmount, { color: isRefund ? theme.success : theme.text }]}>
-                    {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
-                  </Text>
-                </Card>
+                    <View style={styles.activityInfo}>
+                      <Text style={[styles.activityTitle, { color: theme.text }]}>{item.title}</Text>
+                      <Text style={[styles.activityDate, { color: theme.textMuted }]}>{new Date(item.date).toLocaleDateString()}</Text>
+                    </View>
+                    <Text style={[styles.activityAmount, { color: isRefund ? theme.success : theme.text }]}>
+                      {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
+                    </Text>
+                  </Card>
+                </TouchableOpacity>
               )
             })
           )}
