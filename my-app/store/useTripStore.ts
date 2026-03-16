@@ -4,6 +4,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CURRENCY, normalizeCurrency } from '../utils/currency';
 
 const STORAGE_VERSION = 5;
+const EXPORT_FORMAT_VERSION = 1;
+
+export type DataImportMode = 'merge' | 'replace';
 
 export type ExpenseEntryType = 'expense' | 'refund';
 
@@ -64,6 +67,26 @@ export interface Trip {
   createdAt: string; // ISO string
 }
 
+export interface DataTransferPayload {
+  app: 'triptrack';
+  formatVersion: number;
+  exportedAt: string;
+  trips: Trip[];
+  expenses: Expense[];
+  expenseTemplates: ExpenseTemplate[];
+  categories: Category[];
+  currency: string;
+}
+
+export interface DataImportResult {
+  mode: DataImportMode;
+  importedTrips: number;
+  importedExpenses: number;
+  importedExpenseTemplates: number;
+  importedCategories: number;
+  importedCurrency: string;
+}
+
 interface TripState {
   trips: Trip[];
   expenses: Expense[];
@@ -75,6 +98,8 @@ interface TripState {
   _selectedCategoryId: string | null;
   setSelectedCategoryId: (id: string | null) => void;
   setCurrency: (currency: string) => void;
+  buildDataTransferPayload: () => DataTransferPayload;
+  importDataTransferPayload: (payload: unknown, mode?: DataImportMode) => DataImportResult | null;
 
   // Actions
   addTrip: (trip: Omit<Trip, 'id' | 'createdAt'>) => void;
@@ -102,6 +127,50 @@ type PersistedTripState = {
   expenseTemplates?: unknown;
   categories?: unknown;
   currency?: unknown;
+};
+
+type PersistableStateSlice = {
+  trips: Trip[];
+  expenses: Expense[];
+  expenseTemplates: ExpenseTemplate[];
+  categories: Category[];
+  currency: string;
+};
+
+const dedupeById = <T extends { id: string }>(items: T[]) => {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.id)) {
+      return false;
+    }
+
+    seen.add(item.id);
+    return true;
+  });
+};
+
+const hasImportCollections = (value: unknown) => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  return ['trips', 'expenses', 'expenseTemplates', 'categories'].some((key) => {
+    return Array.isArray(candidate[key]);
+  });
+};
+
+const buildTripMergeKey = (trip: Trip) => {
+  return `${trip.title.toLowerCase()}|${trip.startDate}|${trip.endDate}|${trip.budget.toFixed(2)}`;
+};
+
+const buildTemplateMergeKey = (template: ExpenseTemplate) => {
+  return template.name.toLowerCase();
+};
+
+const buildExpenseMergeKey = (expense: Expense) => {
+  const normalizedNote = typeof expense.note === 'string' ? expense.note.trim().toLowerCase() : '';
+  return `${expense.tripId}|${expense.categoryId}|${expense.title.toLowerCase()}|${expense.amount.toFixed(2)}|${expense.date}|${normalizedNote}`;
 };
 
 // Default categories
@@ -412,6 +481,167 @@ const migratePersistedState = (persistedState: unknown): Partial<TripState> => {
   };
 };
 
+const toPersistableStateSlice = (persistedState: unknown): PersistableStateSlice => {
+  const migrated = migratePersistedState(persistedState);
+
+  return {
+    trips: dedupeById(Array.isArray(migrated.trips) ? migrated.trips : []),
+    expenses: dedupeById(Array.isArray(migrated.expenses) ? migrated.expenses : []),
+    expenseTemplates: dedupeById(
+      Array.isArray(migrated.expenseTemplates) ? migrated.expenseTemplates : []
+    ),
+    categories: dedupeById(Array.isArray(migrated.categories) ? migrated.categories : DEFAULT_CATEGORIES),
+    currency: normalizeCurrency(
+      typeof migrated.currency === 'string' ? migrated.currency : DEFAULT_CURRENCY
+    ),
+  };
+};
+
+const mergePersistableState = (
+  current: PersistableStateSlice,
+  imported: PersistableStateSlice
+): { nextState: PersistableStateSlice; result: DataImportResult } => {
+  const nextCategories = [...current.categories];
+  const nextTrips = [...current.trips];
+  const nextExpenseTemplates = [...current.expenseTemplates];
+  const nextExpenses = [...current.expenses];
+
+  const categoryIdMap = new Map<string, string>();
+  const categoryById = new Map(nextCategories.map((category) => [category.id, category]));
+  const categoryByName = new Map(nextCategories.map((category) => [category.name.toLowerCase(), category]));
+  let importedCategories = 0;
+
+  imported.categories.forEach((category) => {
+    const existingById = categoryById.get(category.id);
+    if (existingById) {
+      categoryIdMap.set(category.id, existingById.id);
+      return;
+    }
+
+    const existingByName = categoryByName.get(category.name.toLowerCase());
+    if (existingByName) {
+      categoryIdMap.set(category.id, existingByName.id);
+      return;
+    }
+
+    nextCategories.push(category);
+    categoryById.set(category.id, category);
+    categoryByName.set(category.name.toLowerCase(), category);
+    categoryIdMap.set(category.id, category.id);
+    importedCategories += 1;
+  });
+
+  const tripIdMap = new Map<string, string>();
+  const tripById = new Map(nextTrips.map((trip) => [trip.id, trip]));
+  const tripByMergeKey = new Map(nextTrips.map((trip) => [buildTripMergeKey(trip), trip]));
+  let importedTrips = 0;
+
+  imported.trips.forEach((trip) => {
+    const existingById = tripById.get(trip.id);
+    if (existingById) {
+      tripIdMap.set(trip.id, existingById.id);
+      return;
+    }
+
+    const mergeKey = buildTripMergeKey(trip);
+    const existingByMergeKey = tripByMergeKey.get(mergeKey);
+    if (existingByMergeKey) {
+      tripIdMap.set(trip.id, existingByMergeKey.id);
+      return;
+    }
+
+    nextTrips.push(trip);
+    tripById.set(trip.id, trip);
+    tripByMergeKey.set(mergeKey, trip);
+    tripIdMap.set(trip.id, trip.id);
+    importedTrips += 1;
+  });
+
+  const categoryIdSet = new Set(nextCategories.map((category) => category.id));
+  const templateById = new Set(nextExpenseTemplates.map((template) => template.id));
+  const templateByMergeKey = new Set(nextExpenseTemplates.map(buildTemplateMergeKey));
+  let importedExpenseTemplates = 0;
+
+  imported.expenseTemplates.forEach((template) => {
+    const mappedCategoryId = categoryIdMap.get(template.categoryId) || template.categoryId;
+
+    if (!categoryIdSet.has(mappedCategoryId)) {
+      return;
+    }
+
+    const mergeKey = buildTemplateMergeKey(template);
+    if (templateById.has(template.id) || templateByMergeKey.has(mergeKey)) {
+      return;
+    }
+
+    const nextTemplate: ExpenseTemplate = {
+      ...template,
+      categoryId: mappedCategoryId,
+    };
+
+    nextExpenseTemplates.push(nextTemplate);
+    templateById.add(nextTemplate.id);
+    templateByMergeKey.add(mergeKey);
+    importedExpenseTemplates += 1;
+  });
+
+  const tripIdSet = new Set(nextTrips.map((trip) => trip.id));
+  const expenseById = new Set(nextExpenses.map((expense) => expense.id));
+  const expenseByMergeKey = new Set(nextExpenses.map(buildExpenseMergeKey));
+  let importedExpenses = 0;
+
+  imported.expenses.forEach((expense) => {
+    const mappedTripId = tripIdMap.get(expense.tripId) || expense.tripId;
+    const mappedCategoryId = categoryIdMap.get(expense.categoryId) || expense.categoryId;
+
+    if (!tripIdSet.has(mappedTripId) || !categoryIdSet.has(mappedCategoryId)) {
+      return;
+    }
+
+    const nextExpense: Expense = {
+      ...expense,
+      tripId: mappedTripId,
+      categoryId: mappedCategoryId,
+    };
+
+    if (expenseById.has(nextExpense.id)) {
+      return;
+    }
+
+    const mergeKey = buildExpenseMergeKey(nextExpense);
+    if (expenseByMergeKey.has(mergeKey)) {
+      return;
+    }
+
+    nextExpenses.push(nextExpense);
+    expenseById.add(nextExpense.id);
+    expenseByMergeKey.add(mergeKey);
+    importedExpenses += 1;
+  });
+
+  nextExpenseTemplates.sort((a, b) => {
+    return new Date(b.lastUsedAt || b.updatedAt).getTime() - new Date(a.lastUsedAt || a.updatedAt).getTime();
+  });
+
+  return {
+    nextState: {
+      trips: nextTrips,
+      expenses: nextExpenses,
+      expenseTemplates: nextExpenseTemplates,
+      categories: nextCategories,
+      currency: current.currency,
+    },
+    result: {
+      mode: 'merge',
+      importedTrips,
+      importedExpenses,
+      importedExpenseTemplates,
+      importedCategories,
+      importedCurrency: imported.currency,
+    },
+  };
+};
+
 export const useTripStore = create<TripState>()(
   persist(
     (set, get) => ({
@@ -424,6 +654,66 @@ export const useTripStore = create<TripState>()(
       _selectedCategoryId: null,
       setSelectedCategoryId: (id) => set({ _selectedCategoryId: id }),
       setCurrency: (currency) => set({ currency: normalizeCurrency(currency) }),
+      buildDataTransferPayload: () => {
+        const state = get();
+
+        return {
+          app: 'triptrack',
+          formatVersion: EXPORT_FORMAT_VERSION,
+          exportedAt: new Date().toISOString(),
+          trips: state.trips,
+          expenses: state.expenses,
+          expenseTemplates: state.expenseTemplates,
+          categories: state.categories,
+          currency: state.currency,
+        };
+      },
+      importDataTransferPayload: (payload, mode = 'merge') => {
+        if (!hasImportCollections(payload)) {
+          return null;
+        }
+
+        const normalizedMode: DataImportMode = mode === 'replace' ? 'replace' : 'merge';
+        const importedSlice = toPersistableStateSlice(payload);
+
+        let importResult: DataImportResult | null = null;
+
+        set((state) => {
+          const currentSlice: PersistableStateSlice = {
+            trips: state.trips,
+            expenses: state.expenses,
+            expenseTemplates: state.expenseTemplates,
+            categories: state.categories,
+            currency: state.currency,
+          };
+
+          if (normalizedMode === 'replace') {
+            importResult = {
+              mode: 'replace',
+              importedTrips: importedSlice.trips.length,
+              importedExpenses: importedSlice.expenses.length,
+              importedExpenseTemplates: importedSlice.expenseTemplates.length,
+              importedCategories: importedSlice.categories.length,
+              importedCurrency: importedSlice.currency,
+            };
+
+            return importedSlice;
+          }
+
+          const { nextState, result } = mergePersistableState(currentSlice, importedSlice);
+          importResult = result;
+
+          const hasChanges =
+            result.importedTrips > 0
+            || result.importedExpenses > 0
+            || result.importedExpenseTemplates > 0
+            || result.importedCategories > 0;
+
+          return hasChanges ? nextState : state;
+        });
+
+        return importResult;
+      },
 
       addTrip: (tripData) => set((state) => {
         const title = normalizeName(tripData.title);

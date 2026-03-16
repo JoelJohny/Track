@@ -1,15 +1,29 @@
 import React from 'react';
 import { Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, Download, Globe, Palette, Smartphone, Moon, Sun } from 'lucide-react-native';
+import { Check, Download, Globe, Palette, Smartphone, Moon, Sun, Upload } from 'lucide-react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
 
 import { Colors, Sizing, Border } from '../../constants/theme';
 import { useColorScheme, useThemeContext } from '../../hooks/use-color-scheme';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { CURRENCY_OPTIONS } from '../../utils/currency';
+import {
+    getTransferFileExtension,
+    getTransferMimeType,
+    parseTransferPayloadFromFile,
+    serializeTransferPayload,
+} from '../../utils/dataTransfer';
+import type { DataImportMode } from '../../store/useTripStore';
+
+const EXPORT_FILE_PREFIX = 'travel_tracker_export';
+
+const buildTimestampSuffix = () => {
+    return new Date().toISOString().replace(/[:.]/g, '-');
+};
 
 const THEME_OPTIONS = [
     {
@@ -39,33 +53,134 @@ export default function ProfileTab() {
 
     const currency = useTripStore((state) => state.currency);
     const setCurrency = useTripStore((state) => state.setCurrency);
+    const buildDataTransferPayload = useTripStore((state) => state.buildDataTransferPayload);
+    const importDataTransferPayload = useTripStore((state) => state.importDataTransferPayload);
 
-    const handleExport = async () => {
+    const promptImportMode = () => {
+        return new Promise<DataImportMode | null>((resolve) => {
+            Alert.alert(
+                'Import mode',
+                'Choose how to apply imported data.',
+                [
+                    {
+                        text: 'Cancel',
+                        style: 'cancel',
+                        onPress: () => resolve(null),
+                    },
+                    {
+                        text: 'Merge',
+                        onPress: () => resolve('merge'),
+                    },
+                    {
+                        text: 'Replace',
+                        style: 'destructive',
+                        onPress: () => resolve('replace'),
+                    },
+                ]
+            );
+        });
+    };
+
+    const runExport = async (format: 'json' | 'csv') => {
         try {
-            const state = useTripStore.getState();
-            const exportData = {
-                trips: state.trips,
-                expenses: state.expenses,
-                categories: state.categories,
-                currency: state.currency,
-            };
-            const jsonString = JSON.stringify(exportData, null, 2);
-            
-            const fileUri = `${FileSystem.cacheDirectory}travel_tracker_export.json`;
-            await FileSystem.writeAsStringAsync(fileUri, jsonString, { encoding: FileSystem.EncodingType.UTF8 });
-            
+            const exportPayload = buildDataTransferPayload();
+            const content = serializeTransferPayload(exportPayload, format);
+            const extension = getTransferFileExtension(format);
+            const fileUri = `${FileSystem.cacheDirectory}${EXPORT_FILE_PREFIX}_${buildTimestampSuffix()}.${extension}`;
+
+            await FileSystem.writeAsStringAsync(fileUri, content, {
+                encoding: FileSystem.EncodingType.UTF8,
+            });
+
             const canShare = await Sharing.isAvailableAsync();
             if (canShare) {
                 await Sharing.shareAsync(fileUri, {
-                    mimeType: 'application/json',
-                    dialogTitle: 'Export Travel Tracker Data',
+                    mimeType: getTransferMimeType(format),
+                    dialogTitle: `Export Travel Tracker Data (${format.toUpperCase()})`,
                 });
             } else {
-                Alert.alert('Error', 'Sharing is not available on this device');
+                Alert.alert('Export Complete', 'File created, but sharing is not available on this device.');
             }
         } catch (error) {
             console.error(error);
             Alert.alert('Export Failed', 'An error occurred while exporting data.');
+        }
+    };
+
+    const handleExport = () => {
+        Alert.alert(
+            'Export data',
+            'Choose a format for backup or spreadsheet analysis.',
+            [
+                {
+                    text: 'Cancel',
+                    style: 'cancel',
+                },
+                {
+                    text: 'Export JSON',
+                    onPress: () => {
+                        void runExport('json');
+                    },
+                },
+                {
+                    text: 'Export CSV',
+                    onPress: () => {
+                        void runExport('csv');
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleImport = async () => {
+        try {
+            const selection = await DocumentPicker.getDocumentAsync({
+                type: ['application/json', 'text/csv', 'text/plain'],
+                copyToCacheDirectory: true,
+                multiple: false,
+            });
+
+            if (selection.canceled || selection.assets.length === 0) {
+                return;
+            }
+
+            const pickedAsset = selection.assets[0];
+            const fileName = pickedAsset.name || 'import-file';
+            const fileContent = await FileSystem.readAsStringAsync(pickedAsset.uri, {
+                encoding: FileSystem.EncodingType.UTF8,
+            });
+            const parsedFile = parseTransferPayloadFromFile(fileName, fileContent);
+            const importMode = await promptImportMode();
+
+            if (!importMode) {
+                return;
+            }
+
+            const result = importDataTransferPayload(parsedFile.payload, importMode);
+            if (!result) {
+                Alert.alert('Import Failed', 'The selected file does not contain importable trip data.');
+                return;
+            }
+
+            const totalImported =
+                result.importedTrips
+                + result.importedExpenses
+                + result.importedExpenseTemplates
+                + result.importedCategories;
+
+            if (result.mode === 'merge' && totalImported === 0) {
+                Alert.alert('Import Complete', 'No new records were added from this file.');
+                return;
+            }
+
+            const summary = result.mode === 'replace'
+                ? `Imported ${result.importedTrips} trips, ${result.importedExpenses} expenses, ${result.importedCategories} categories, and ${result.importedExpenseTemplates} templates from ${parsedFile.format.toUpperCase()}.`
+                : `Added ${result.importedTrips} trips, ${result.importedExpenses} expenses, ${result.importedCategories} categories, and ${result.importedExpenseTemplates} templates from ${parsedFile.format.toUpperCase()}.`;
+
+            Alert.alert('Import Complete', summary);
+        } catch (error) {
+            console.error(error);
+            Alert.alert('Import Failed', 'Could not read or parse this file. Use a TripTrack JSON or CSV export.');
         }
     };
 
@@ -177,18 +292,32 @@ export default function ProfileTab() {
                             <Download color={theme.primary} size={20} />
                         </View>
                         <View>
-                            <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Export</Text>
-                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Backup your trips and expenses.</Text>
+                            <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Backup & Restore</Text>
+                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Export JSON/CSV and import snapshots later.</Text>
                         </View>
                     </View>
-                    <TouchableOpacity
-                        style={[styles.exportBtn, { backgroundColor: theme.primaryLight, borderColor: theme.primary, borderWidth: 1 }]}
-                        activeOpacity={0.8}
-                        onPress={handleExport}
-                    >
-                        <Download color={theme.primary} size={18} style={{ marginRight: 8 }} />
-                        <Text style={[styles.exportBtnText, { color: theme.primary }]}>Export to JSON</Text>
-                    </TouchableOpacity>
+
+                    <View style={styles.dataActions}>
+                        <TouchableOpacity
+                            style={[styles.exportBtn, { backgroundColor: theme.primaryLight, borderColor: theme.primary, borderWidth: 1 }]}
+                            activeOpacity={0.8}
+                            onPress={handleExport}
+                        >
+                            <Download color={theme.primary} size={18} style={{ marginRight: 8 }} />
+                            <Text style={[styles.exportBtnText, { color: theme.primary }]}>Export JSON / CSV</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.exportBtn, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                                void handleImport();
+                            }}
+                        >
+                            <Upload color={theme.text} size={18} style={{ marginRight: 8 }} />
+                            <Text style={[styles.exportBtnText, { color: theme.text }]}>Import From File</Text>
+                        </TouchableOpacity>
+                    </View>
                 </Card>
 
                 <View style={{ height: 100 }} />
@@ -280,13 +409,16 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
+    dataActions: {
+        gap: Sizing.sm,
+        marginTop: Sizing.sm,
+    },
     exportBtn: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 12,
         borderRadius: Border.md,
-        marginTop: Sizing.sm,
     },
     exportBtnText: {
         fontSize: 14,
