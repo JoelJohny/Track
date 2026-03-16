@@ -25,7 +25,13 @@ export default function StatsTab() {
     const stats = useMemo(() => {
         const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
         const totalBudget = trips.reduce((sum, trip) => sum + trip.budget, 0);
-        const averageExpense = expenses.length > 0 ? totalSpent / expenses.length : 0;
+        const totalDays = trips.reduce((sum, trip) => {
+            const start = new Date(trip.startDate).getTime();
+            const end = new Date(trip.endDate).getTime();
+            const days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+            return sum + (days > 0 ? days : 1);
+        }, 0);
+        const averageExpense = totalDays > 0 ? totalSpent / totalDays : 0;
 
         const categoryBreakdown = categories
             .map((category) => {
@@ -78,7 +84,7 @@ export default function StatsTab() {
                         </View>
 
                         <Card style={styles.singleSummaryCard}>
-                            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Average Expense</Text>
+                            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Average Daily Spend</Text>
                             <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.averageExpense)}</Text>
                         </Card>
 

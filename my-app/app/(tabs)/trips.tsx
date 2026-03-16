@@ -56,7 +56,7 @@ export default function TripsTab() {
 
                         return (
                             <TouchableOpacity key={trip.id} onPress={() => router.push(`/trip/${trip.id}`)} activeOpacity={0.85}>
-                                <Card style={[styles.tripCard, Shadows.sm]}>
+                                <Card style={styles.tripCard}>
                                     <View style={styles.tripHeaderRow}>
                                         <Text style={[styles.tripTitle, { color: theme.text }]} numberOfLines={1}>
                                             {trip.title}

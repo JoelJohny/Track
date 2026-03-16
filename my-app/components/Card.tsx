@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle, ViewProps } from 'react-native';
+import { View, StyleSheet, ViewStyle, ViewProps, StyleProp } from 'react-native';
 import { Colors, Shadows, Border, Sizing } from '../constants/theme';
 import { useColorScheme } from '../hooks/use-color-scheme';
 
 interface CardProps extends ViewProps {
   children: React.ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
   variant?: 'elevated' | 'outlined' | 'filled';
   padding?: 'none' | 'sm' | 'md' | 'lg';
 }

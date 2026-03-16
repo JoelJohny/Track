@@ -13,7 +13,7 @@ import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { getCurrencySymbol } from '../utils/currency';
 
-const DEFAULT_TRIP_IMAGE = 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?q=80&w=2000&auto=format&fit=crop';
+
 
 const toDateInput = (isoDate: string) => {
     const date = new Date(isoDate);
@@ -28,12 +28,15 @@ const toIsoDate = (dateString: string) => {
 };
 
 const sanitizeBudget = (value: string) => {
-    const cleaned = value.replace(/[^0-9.]/g, '');
-    const [whole, ...rest] = cleaned.split('.');
-    if (rest.length === 0) {
-        return whole;
+    let cleaned = value.replace(/[^0-9.]/g, '');
+    if (cleaned.startsWith('.')) {
+        cleaned = '0' + cleaned;
     }
-    return `${whole}.${rest.join('').slice(0, 2)}`;
+    const parts = cleaned.split('.');
+    if (parts.length > 1) {
+        return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
+    }
+    return parts[0];
 };
 
 const buildMarkedRange = (startDate: string, endDate: string, primaryColor: string, mutedColor: string) => {
@@ -95,7 +98,7 @@ export default function CreateTripScreen() {
     const [startDate, setStartDate] = useState(existingTrip ? toDateInput(existingTrip.startDate) : '');
     const [endDate, setEndDate] = useState(existingTrip ? toDateInput(existingTrip.endDate) : '');
     const [budget, setBudget] = useState(existingTrip ? existingTrip.budget.toString() : '');
-    const [imageUri, setImageUri] = useState(existingTrip?.image || DEFAULT_TRIP_IMAGE);
+    const [imageUri, setImageUri] = useState(existingTrip?.image || '');
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -217,14 +220,18 @@ export default function CreateTripScreen() {
                 <View style={{ width: 40 }} />
             </View>
 
-            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}>
                 <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                    <TouchableOpacity style={styles.imageBox} onPress={handlePickImage} activeOpacity={0.9} disabled={isSubmitting}>
-                        <Image source={{ uri: imageUri }} style={styles.coverImage} />
-                        <View style={styles.imageOverlay} />
+                    <TouchableOpacity style={[styles.imageBox, !imageUri && { backgroundColor: theme.primaryLight }]} onPress={handlePickImage} activeOpacity={0.9} disabled={isSubmitting}>
+                        {imageUri ? (
+                            <>
+                                <Image source={{ uri: imageUri }} style={styles.coverImage} />
+                                <View style={styles.imageOverlay} />
+                            </>
+                        ) : null}
                         <View style={[styles.imageBtn, { backgroundColor: theme.surface }]}>
                             <ImageIcon color={theme.text} size={20} />
-                            <Text style={[styles.imageBtnText, { color: theme.text }]}>Choose Cover</Text>
+                            <Text style={[styles.imageBtnText, { color: theme.text }]}>{imageUri ? 'Change Cover' : 'Add Cover Image'}</Text>
                         </View>
                     </TouchableOpacity>
 

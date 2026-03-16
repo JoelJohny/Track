@@ -1,7 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, Globe, Palette, Smartphone, Moon, Sun } from 'lucide-react-native';
+import { Check, Download, Globe, Palette, Smartphone, Moon, Sun } from 'lucide-react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 
 import { Colors, Sizing, Border } from '../../constants/theme';
 import { useColorScheme, useThemeContext } from '../../hooks/use-color-scheme';
@@ -37,6 +39,35 @@ export default function ProfileTab() {
 
     const currency = useTripStore((state) => state.currency);
     const setCurrency = useTripStore((state) => state.setCurrency);
+
+    const handleExport = async () => {
+        try {
+            const state = useTripStore.getState();
+            const exportData = {
+                trips: state.trips,
+                expenses: state.expenses,
+                categories: state.categories,
+                currency: state.currency,
+            };
+            const jsonString = JSON.stringify(exportData, null, 2);
+            
+            const fileUri = `${FileSystem.cacheDirectory}travel_tracker_export.json`;
+            await FileSystem.writeAsStringAsync(fileUri, jsonString, { encoding: FileSystem.EncodingType.UTF8 });
+            
+            const canShare = await Sharing.isAvailableAsync();
+            if (canShare) {
+                await Sharing.shareAsync(fileUri, {
+                    mimeType: 'application/json',
+                    dialogTitle: 'Export Travel Tracker Data',
+                });
+            } else {
+                Alert.alert('Error', 'Sharing is not available on this device');
+            }
+        } catch (error) {
+            console.error(error);
+            Alert.alert('Export Failed', 'An error occurred while exporting data.');
+        }
+    };
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
@@ -140,6 +171,26 @@ export default function ProfileTab() {
                     </View>
                 </Card>
 
+                <Card style={styles.sectionCard}>
+                    <View style={styles.sectionHeader}>
+                        <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
+                            <Download color={theme.primary} size={20} />
+                        </View>
+                        <View>
+                            <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Export</Text>
+                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Backup your trips and expenses.</Text>
+                        </View>
+                    </View>
+                    <TouchableOpacity
+                        style={[styles.exportBtn, { backgroundColor: theme.primaryLight, borderColor: theme.primary, borderWidth: 1 }]}
+                        activeOpacity={0.8}
+                        onPress={handleExport}
+                    >
+                        <Download color={theme.primary} size={18} style={{ marginRight: 8 }} />
+                        <Text style={[styles.exportBtnText, { color: theme.primary }]}>Export to JSON</Text>
+                    </TouchableOpacity>
+                </Card>
+
                 <View style={{ height: 100 }} />
             </ScrollView>
         </SafeAreaView>
@@ -228,5 +279,17 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         justifyContent: 'center',
         alignItems: 'center',
+    },
+    exportBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        borderRadius: Border.md,
+        marginTop: Sizing.sm,
+    },
+    exportBtnText: {
+        fontSize: 14,
+        fontWeight: '600',
     },
 });

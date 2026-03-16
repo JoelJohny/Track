@@ -101,7 +101,7 @@ export default function TripsDashboard() {
           <View style={[styles.logoCircle, { backgroundColor: theme.primaryLight }]}>
             <TrendingUp size={16} color={theme.primary} strokeWidth={3} />
           </View>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>My Trips</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>TripTrack</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Sizing.md }}>
           <TouchableOpacity onPress={toggleTheme}>
@@ -188,7 +188,7 @@ export default function TripsDashboard() {
               <Card style={styles.statCard}>
                 <CalendarDays size={24} color={theme.primary} />
                 <Text style={[styles.statLabel, { color: theme.textMuted }]}>Remaining Budget</Text>
-                <Text style={[styles.statValue, { color: theme.text }]}>
+                <Text style={[styles.statValue, { color: (featuredTrip.budget - featuredTripSpent) < 0 ? theme.danger : theme.text }]}>
                   {formatCurrency(featuredTrip.budget - featuredTripSpent)}
                 </Text>
               </Card>

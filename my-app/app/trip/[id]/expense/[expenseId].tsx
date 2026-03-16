@@ -1,9 +1,11 @@
-import React from 'react';
-import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Dimensions, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, CalendarDays, Eye, File as FileIcon, FileImage, FileText, Pencil, Tag } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Eye, File as FileIcon, FileImage, FileText, Pencil, Tag, X } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { Image } from 'expo-image';
+import Pdf from 'react-native-pdf';
 
 import { Border, Colors, Sizing } from '../../../../constants/theme';
 import { Card } from '../../../../components/Card';
@@ -61,26 +63,21 @@ const formatAttachmentSize = (size?: number) => {
 };
 
 const openAttachmentUri = async (uri: string) => {
-    const encodedUri = encodeURI(uri);
-
     try {
+        if (Platform.OS === 'android' && uri.startsWith('file://')) {
+            const canShare = await Sharing.isAvailableAsync();
+            if (canShare) {
+                await Sharing.shareAsync(uri);
+                return true;
+            }
+        }
+
+        const encodedUri = encodeURI(uri);
         await Linking.openURL(encodedUri);
         return true;
     } catch {
-        // Continue to Android fallback.
+        return false;
     }
-
-    if (Platform.OS === 'android' && encodedUri.startsWith('file://')) {
-        try {
-            const contentUri = await FileSystem.getContentUriAsync(encodedUri);
-            await Linking.openURL(contentUri);
-            return true;
-        } catch {
-            return false;
-        }
-    }
-
-    return false;
 };
 
 export default function ExpenseDetailsScreen() {
@@ -89,6 +86,8 @@ export default function ExpenseDetailsScreen() {
     const selectedExpenseId = typeof expenseId === 'string' ? expenseId : '';
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
+
+    const [selectedFileUri, setSelectedFileUri] = useState<{ uri: string; type: 'image' | 'pdf' } | null>(null);
 
     const trips = useTripStore((state) => state.trips);
     const expenses = useTripStore((state) => state.expenses);
@@ -119,6 +118,16 @@ export default function ExpenseDetailsScreen() {
     const attachments = expense.attachments || [];
 
     const handleOpenAttachment = async (attachment: ExpenseAttachment) => {
+        if (isImageAttachment(attachment)) {
+            setSelectedFileUri({ uri: attachment.uri, type: 'image' });
+            return;
+        }
+
+        if (attachment.mimeType?.includes('pdf') || /\.pdf$/i.test(attachment.name)) {
+            setSelectedFileUri({ uri: attachment.uri, type: 'pdf' });
+            return;
+        }
+
         const opened = await openAttachmentUri(attachment.uri);
         if (!opened) {
             Alert.alert('Unable to open file', 'Install a compatible app to open this file type and try again.');
@@ -160,9 +169,17 @@ export default function ExpenseDetailsScreen() {
                         </View>
                     </View>
 
-                    <Text style={[styles.amount, { color: isRefund ? theme.success : theme.text }]}>
-                        {isRefund ? '+' : '-'}{signedAmount}
-                    </Text>
+                    <View>
+                        <Text style={[styles.amount, { color: isRefund ? theme.success : theme.text }]}>
+                            {isRefund ? '+' : '-'}{signedAmount}
+                        </Text>
+                        {!!expense.localCurrency && !!expense.localAmount && (
+                            <Text style={{ fontSize: 13, color: theme.textMuted, marginTop: 4, fontWeight: '500' }}>
+                                {expense.localAmount} {expense.localCurrency} 
+                                {expense.exchangeRate ? ` (Rate: ${expense.exchangeRate})` : ''}
+                            </Text>
+                        )}
+                    </View>
 
                     <View style={styles.metaList}>
                         <View style={styles.metaRow}>
@@ -175,6 +192,12 @@ export default function ExpenseDetailsScreen() {
                             <Tag color={theme.icon} size={16} />
                             <Text style={[styles.metaText, { color: theme.textMuted }]}>{category?.name || 'Other'}</Text>
                         </View>
+                        {!!expense.tags && expense.tags.length > 0 && (
+                            <View style={styles.metaRow}>
+                                <Text style={{ color: theme.icon, fontSize: 16, fontWeight: '700' }}>#</Text>
+                                <Text style={[styles.metaText, { color: theme.textMuted }]}>{expense.tags.join(', ')}</Text>
+                            </View>
+                        )}
                     </View>
                 </Card>
 
@@ -212,8 +235,12 @@ export default function ExpenseDetailsScreen() {
 
                                 return (
                                     <View key={attachment.id} style={[styles.attachmentRow, { borderColor: theme.border }]}>
-                                        <View style={[styles.attachmentIcon, { backgroundColor: theme.primaryLight }]}>
-                                            <Icon color={theme.primary} size={16} />
+                                        <View style={[styles.attachmentIcon, { backgroundColor: theme.primaryLight, overflow: 'hidden' }]}>
+                                            {isImageAttachment(attachment) ? (
+                                                <Image source={{ uri: attachment.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                                            ) : (
+                                                <Icon color={theme.primary} size={16} />
+                                            )}
                                         </View>
                                         <View style={styles.attachmentInfo}>
                                             <Text style={[styles.attachmentName, { color: theme.text }]} numberOfLines={1}>
@@ -239,6 +266,35 @@ export default function ExpenseDetailsScreen() {
                     )}
                 </Card>
             </ScrollView>
+
+            <Modal animationType="fade" transparent visible={!!selectedFileUri} onRequestClose={() => setSelectedFileUri(null)}>
+                <View style={styles.imageViewerOverlay}>
+                    <SafeAreaView style={styles.imageViewerSafeArea}>
+                        <View style={styles.imageViewerHeader}>
+                            <TouchableOpacity
+                                style={styles.imageViewerCloseButton}
+                                onPress={() => setSelectedFileUri(null)}
+                            >
+                                <X color="#ffffff" size={24} />
+                            </TouchableOpacity>
+                        </View>
+                        {selectedFileUri?.type === 'image' && (
+                            <Image source={{ uri: selectedFileUri.uri }} style={styles.imageViewerContent} contentFit="contain" />
+                        )}
+                        {selectedFileUri?.type === 'pdf' && (
+                            <Pdf
+                                source={{ uri: selectedFileUri.uri, cache: true }}
+                                style={styles.pdfViewerContent}
+                                onError={(error) => {
+                                    console.log(error);
+                                    Alert.alert('Error', 'Failed to load PDF');
+                                    setSelectedFileUri(null);
+                                }}
+                            />
+                        )}
+                    </SafeAreaView>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -403,5 +459,34 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 13,
         fontWeight: '700',
+    },
+    imageViewerOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    },
+    imageViewerSafeArea: {
+        flex: 1,
+    },
+    imageViewerHeader: {
+        flexDirection: 'row',
+        justifyContent: 'flex-end',
+        padding: Sizing.md,
+        zIndex: 10,
+    },
+    imageViewerCloseButton: {
+        padding: Sizing.sm,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        borderRadius: Border.pill,
+    },
+    imageViewerContent: {
+        flex: 1,
+        width: '100%',
+        height: '100%',
+    },
+    pdfViewerContent: {
+        flex: 1,
+        width: Dimensions.get('window').width,
+        height: Dimensions.get('window').height,
+        backgroundColor: 'transparent',
     },
 });

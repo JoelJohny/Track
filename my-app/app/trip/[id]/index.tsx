@@ -82,6 +82,7 @@ export default function TripDashboard() {
   const analyticsData = categories.map(cat => {
     const amount = tripExpenses.filter(e => e.categoryId === cat.id).reduce((sum, e) => sum + e.amount, 0);
     return {
+      categoryId: cat.id,
       title: cat.name,
       amount,
       progress: trip.budget > 0 ? Math.max(0, Math.min(amount / trip.budget, 1)) : 0,
@@ -145,7 +146,12 @@ export default function TripDashboard() {
                 </View>
               ) : (
                 analyticsData.map((stat, i) => (
-                  <View key={i} style={styles.barRow}>
+                  <TouchableOpacity
+                    key={i}
+                    style={styles.barRow}
+                    activeOpacity={0.7}
+                    onPress={() => router.push(`/trip/${tripId}/activity?filter=${stat.categoryId}`)}
+                  >
                     <View style={styles.barLabelRow}>
                       <Text style={[styles.barLabel, { color: theme.textMuted }]}>{stat.title}</Text>
                       <Text style={[styles.barAmount, { color: theme.text }]}>{formatCurrency(stat.amount)}</Text>
@@ -158,7 +164,7 @@ export default function TripDashboard() {
                         ]}
                       />
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 ))
               )}
             </View>

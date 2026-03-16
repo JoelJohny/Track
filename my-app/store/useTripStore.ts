@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CURRENCY, normalizeCurrency } from '../utils/currency';
 
-const STORAGE_VERSION = 3;
+const STORAGE_VERSION = 4;
 
 export interface Category {
   id: string;
@@ -21,6 +21,10 @@ export interface Expense {
   categoryId: string;
   note?: string;
   attachments?: ExpenseAttachment[];
+  localCurrency?: string;
+  localAmount?: number;
+  exchangeRate?: number;
+  tags?: string[];
 }
 
 export interface ExpenseAttachment {
@@ -228,6 +232,10 @@ const normalizePersistedExpense = (
     categoryId,
     note: typeof raw?.note === 'string' ? raw.note.trim() : undefined,
     attachments: normalizeExpenseAttachments(raw?.attachments),
+    localCurrency: typeof raw?.localCurrency === 'string' ? raw.localCurrency : undefined,
+    localAmount: typeof raw?.localAmount === 'number' ? raw.localAmount : (raw?.localAmount ? Number(raw.localAmount) : undefined),
+    exchangeRate: typeof raw?.exchangeRate === 'number' ? raw.exchangeRate : (raw?.exchangeRate ? Number(raw.exchangeRate) : undefined),
+    tags: Array.isArray(raw?.tags) ? raw.tags.filter((t: any): t is string => typeof t === 'string' && t.trim() !== '') : undefined,
   };
 };
 
@@ -392,6 +400,10 @@ export const useTripStore = create<TripState>()(
               date,
               note: typeof expenseData.note === 'string' ? expenseData.note.trim() : undefined,
               attachments,
+              localCurrency: expenseData.localCurrency,
+              localAmount: expenseData.localAmount ? Number(expenseData.localAmount) : undefined,
+              exchangeRate: expenseData.exchangeRate ? Number(expenseData.exchangeRate) : undefined,
+              tags: expenseData.tags,
             }
           ]
         };
@@ -437,6 +449,10 @@ export const useTripStore = create<TripState>()(
               title: nextTitle,
               note: typeof expenseData.note === 'string' ? expenseData.note.trim() : expense.note,
               attachments: nextAttachments,
+              localCurrency: expenseData.localCurrency !== undefined ? expenseData.localCurrency : expense.localCurrency,
+              localAmount: expenseData.localAmount !== undefined ? (expenseData.localAmount ? Number(expenseData.localAmount) : undefined) : expense.localAmount,
+              exchangeRate: expenseData.exchangeRate !== undefined ? (expenseData.exchangeRate ? Number(expenseData.exchangeRate) : undefined) : expense.exchangeRate,
+              tags: expenseData.tags !== undefined ? expenseData.tags : expense.tags,
             };
           })
         };

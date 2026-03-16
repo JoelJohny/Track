@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Search, Plus, Pencil, Trash2, Eye } from 'lucide-react-native';
+import { ArrowLeft, Search, SearchX, Plus, Pencil, Trash2, Eye } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -13,11 +13,11 @@ import { formatCurrencyValue } from '../../../utils/currency';
 import { getCategoryIconByName } from '../../../utils/categoryIcons';
 
 export default function ActivityScreen() {
-    const { id } = useLocalSearchParams();
+    const { id, filter } = useLocalSearchParams();
     const tripId = String(id);
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
-    const [activeFilter, setActiveFilter] = useState('all');
+    const [activeFilter, setActiveFilter] = useState(typeof filter === 'string' ? filter : 'all');
     const [search, setSearch] = useState('');
 
     const categories = useTripStore((state) => state.categories);
@@ -151,9 +151,10 @@ export default function ActivityScreen() {
 
                 <View style={styles.listContent}>
                     {groupedExpenses.length === 0 ? (
-                        <Card>
-                            <Text style={[styles.emptyTitle, { color: theme.text }]}>No matching activity</Text>
-                            <Text style={[styles.emptyText, { color: theme.textMuted }]}>Try another filter or search term.</Text>
+                        <Card style={{ alignItems: 'center', padding: Sizing.xl }}>
+                            <SearchX color={theme.icon} size={48} style={{ marginBottom: Sizing.md }} />
+                            <Text style={[styles.emptyTitle, { color: theme.text, textAlign: 'center' }]}>No matching activity</Text>
+                            <Text style={[styles.emptyText, { color: theme.textMuted, textAlign: 'center' }]}>Try another filter or search term.</Text>
                         </Card>
                     ) : (
                         groupedExpenses.map((group) => (

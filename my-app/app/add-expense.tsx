@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Dimensions,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -25,13 +26,18 @@ import {
   FolderOpen,
   ImagePlus,
   Paperclip,
+  Tag,
   Trash2,
+  X,
 } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Calendar as CalendarView, DateData } from 'react-native-calendars';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
+import * as Sharing from 'expo-sharing';
+import { Image } from 'expo-image';
+import Pdf from 'react-native-pdf';
 
 import { Border, Colors, Sizing } from '../constants/theme';
 import { Button } from '../components/Button';
@@ -181,6 +187,11 @@ export default function AddExpenseScreen() {
   );
   const [title, setTitle] = useState(existingExpense?.title || '');
   const [note, setNote] = useState(existingExpense?.note || '');
+  const [isMultiCurrency, setIsMultiCurrency] = useState(!!existingExpense?.localCurrency);
+  const [localCurrency, setLocalCurrency] = useState(existingExpense?.localCurrency || '');
+  const [localAmount, setLocalAmount] = useState(existingExpense?.localAmount ? existingExpense.localAmount.toString() : '');
+  const [exchangeRate, setExchangeRate] = useState(existingExpense?.exchangeRate ? existingExpense.exchangeRate.toString() : '');
+  const [tagsText, setTagsText] = useState(existingExpense?.tags ? existingExpense.tags.join(', ') : '');
   const [date, setDate] = useState(
     existingExpense ? toDateInput(existingExpense.date) : new Date().toISOString().slice(0, 10)
   );
@@ -191,6 +202,7 @@ export default function AddExpenseScreen() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAddingAttachment, setIsAddingAttachment] = useState(false);
+  const [selectedFileUri, setSelectedFileUri] = useState<{ uri: string; type: 'image' | 'pdf' } | null>(null);
 
   const absoluteAmount = Math.abs(parseFloat(amount) || 0);
   const signedAmount = entryType === 'refund' ? -absoluteAmount : absoluteAmount;
@@ -350,29 +362,34 @@ export default function AddExpenseScreen() {
   };
 
   const openAttachmentUri = async (uri: string) => {
-    const encodedUri = encodeURI(uri);
-
     try {
+      if (Platform.OS === 'android' && uri.startsWith('file://')) {
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(uri);
+          return true;
+        }
+      }
+
+      const encodedUri = encodeURI(uri);
       await Linking.openURL(encodedUri);
       return true;
     } catch {
-      // Continue to platform-specific fallback.
+      return false;
     }
-
-    if (Platform.OS === 'android' && encodedUri.startsWith('file://')) {
-      try {
-        const contentUri = await FileSystem.getContentUriAsync(encodedUri);
-        await Linking.openURL(contentUri);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-
-    return false;
   };
 
   const handleViewAttachment = async (attachment: ExpenseAttachment) => {
+    if (isImageAttachment(attachment)) {
+      setSelectedFileUri({ uri: attachment.uri, type: 'image' });
+      return;
+    }
+
+    if (attachment.mimeType?.includes('pdf') || /\.pdf$/i.test(attachment.name)) {
+      setSelectedFileUri({ uri: attachment.uri, type: 'pdf' });
+      return;
+    }
+
     const opened = await openAttachmentUri(attachment.uri);
     if (!opened) {
       Alert.alert('Unable to open file', 'Install a compatible app to open this file type and try again.');
@@ -411,30 +428,32 @@ export default function AddExpenseScreen() {
     setIsSubmitting(true);
 
     try {
+      const payload: any = {
+        title: title.trim() || fallbackTitle,
+        amount: signedAmount,
+        date: isoDate,
+        categoryId: selectedCategory,
+        note,
+        attachments: normalizedAttachments,
+        tags: tagsText ? tagsText.split(',').map(t => t.trim()).filter(Boolean) : undefined,
+      };
+
+      if (isMultiCurrency && localCurrency && localAmount) {
+        payload.localCurrency = localCurrency;
+        payload.localAmount = parseFloat(localAmount) || 0;
+        payload.exchangeRate = parseFloat(exchangeRate) || undefined;
+      }
+
       if (isEditing && selectedExpenseId) {
-        updateExpense(selectedExpenseId, {
-          title: title.trim() || fallbackTitle,
-          amount: signedAmount,
-          date: isoDate,
-          categoryId: selectedCategory,
-          note,
-          attachments: normalizedAttachments,
-        });
+        updateExpense(selectedExpenseId, payload);
       } else {
         if (!selectedTripId) {
           Alert.alert('Trip not found', 'Unable to save this expense without a trip.');
           return;
         }
 
-        addExpense({
-          tripId: selectedTripId,
-          title: title.trim() || fallbackTitle,
-          amount: signedAmount,
-          date: isoDate,
-          categoryId: selectedCategory,
-          note,
-          attachments: normalizedAttachments,
-        });
+        payload.tripId = selectedTripId;
+        addExpense(payload);
       }
 
       router.back();
@@ -458,7 +477,7 @@ export default function AddExpenseScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <KeyboardAvoidingView style={styles.flexOne} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flexOne} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           <View style={styles.amountSection}>
             <View style={styles.amountLabelRow}>
@@ -510,6 +529,25 @@ export default function AddExpenseScreen() {
                 ? 'Refund adds money back and is saved as a negative expense.'
                 : 'Expense reduces your trip budget.'}
             </Text>
+
+            <View style={{ marginTop: Sizing.xl }}>
+              <TouchableOpacity onPress={() => setIsMultiCurrency(!isMultiCurrency)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: isMultiCurrency ? Sizing.sm : 0 }}>
+                <Text style={{ color: theme.primary, fontWeight: '600' }}>{isMultiCurrency ? '- Remove foreign currency' : '+ Paid in a different currency?'}</Text>
+              </TouchableOpacity>
+              {isMultiCurrency && (
+                <View style={{ flexDirection: 'row', gap: Sizing.sm }}>
+                  <View style={{ flex: 1 }}>
+                    <Input label="LOCAL CURR" placeholder="EUR" value={localCurrency} onChangeText={setLocalCurrency} editable={!isSubmitting && !isAddingAttachment} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input label="LOCAL AMOUNT" placeholder="0.00" value={localAmount} onChangeText={setLocalAmount} keyboardType="decimal-pad" editable={!isSubmitting && !isAddingAttachment} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input label="RATE" placeholder="1.0" value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" editable={!isSubmitting && !isAddingAttachment} />
+                  </View>
+                </View>
+              )}
+            </View>
           </View>
 
           <View style={styles.sectionHeader}>
@@ -589,7 +627,12 @@ export default function AddExpenseScreen() {
             />
 
             <View>
-              <Text style={[styles.label, { color: theme.text }]}>Date</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={[styles.label, { color: theme.text }]}>Date</Text>
+                <TouchableOpacity onPress={() => setDate(new Date().toISOString().slice(0, 10))}>
+                  <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600', marginBottom: 6 }}>Today</Text>
+                </TouchableOpacity>
+              </View>
               <TouchableOpacity
                 style={[styles.dateButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
                 onPress={() => setIsCalendarOpen(true)}
@@ -607,6 +650,15 @@ export default function AddExpenseScreen() {
               value={note}
               onChangeText={setNote}
               leftIcon={<AlignLeft color={theme.icon} size={20} />}
+              editable={!isSubmitting && !isAddingAttachment}
+            />
+
+            <Input
+              label="TAGS"
+              placeholder="e.g. split-john, dinner"
+              value={tagsText}
+              onChangeText={setTagsText}
+              leftIcon={<Tag color={theme.icon} size={20} />}
               editable={!isSubmitting && !isAddingAttachment}
             />
 
@@ -675,8 +727,12 @@ export default function AddExpenseScreen() {
                         key={attachment.id}
                         style={[styles.attachmentItem, { backgroundColor: theme.surface, borderColor: theme.border }]}
                       >
-                        <View style={[styles.attachmentIconContainer, { backgroundColor: theme.primaryLight }]}>
-                          <Icon size={18} color={theme.primary} />
+                        <View style={[styles.attachmentIconContainer, { backgroundColor: theme.primaryLight, overflow: 'hidden' }]}>
+                          {isImageAttachment(attachment) ? (
+                            <Image source={{ uri: attachment.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                          ) : (
+                            <Icon size={18} color={theme.primary} />
+                          )}
                         </View>
 
                         <View style={styles.attachmentInfo}>
@@ -769,6 +825,35 @@ export default function AddExpenseScreen() {
               }}
             />
           </View>
+        </View>
+      </Modal>
+
+      <Modal animationType="fade" transparent visible={!!selectedFileUri} onRequestClose={() => setSelectedFileUri(null)}>
+        <View style={styles.imageViewerOverlay}>
+          <SafeAreaView style={styles.imageViewerSafeArea}>
+            <View style={styles.imageViewerHeader}>
+              <TouchableOpacity
+                style={styles.imageViewerCloseButton}
+                onPress={() => setSelectedFileUri(null)}
+              >
+                <X color="#ffffff" size={24} />
+              </TouchableOpacity>
+            </View>
+            {selectedFileUri?.type === 'image' && (
+              <Image source={{ uri: selectedFileUri.uri }} style={styles.imageViewerContent} contentFit="contain" />
+            )}
+            {selectedFileUri?.type === 'pdf' && (
+              <Pdf
+                source={{ uri: selectedFileUri.uri, cache: true }}
+                style={styles.pdfViewerContent}
+                onError={(error) => {
+                  console.log(error);
+                  Alert.alert('Error', 'Failed to load PDF');
+                  setSelectedFileUri(null);
+                }}
+              />
+            )}
+          </SafeAreaView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -1062,11 +1147,40 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   attachmentIconButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  imageViewerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+  },
+  imageViewerSafeArea: {
+    flex: 1,
+  },
+  imageViewerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    padding: Sizing.md,
+    zIndex: 10,
+  },
+  imageViewerCloseButton: {
+    padding: Sizing.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: Border.pill,
+  },
+  imageViewerContent: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  pdfViewerContent: {
+    flex: 1,
+    width: Dimensions.get('window').width,
+    height: Dimensions.get('window').height,
+    backgroundColor: 'transparent',
   },
   footer: {
     padding: Sizing.lg,
