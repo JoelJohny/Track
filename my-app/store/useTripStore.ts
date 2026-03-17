@@ -4,11 +4,51 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CURRENCY, normalizeCurrency } from '../utils/currency';
 
 const STORAGE_VERSION = 5;
-const EXPORT_FORMAT_VERSION = 1;
+const EXPORT_FORMAT_VERSION = 2;
 
 export type DataImportMode = 'merge' | 'replace';
 
 export type ExpenseEntryType = 'expense' | 'refund';
+
+export interface TripMember {
+  id: string;
+  name: string;
+  addedAt: string; // ISO string
+}
+
+export interface ExpenseSplitShare {
+  memberId: string;
+  amount: number;
+}
+
+export interface SettlementRecord {
+  id: string;
+  tripId: string;
+  fromMemberId: string;
+  toMemberId: string;
+  amount: number;
+  date: string; // ISO string
+}
+
+export interface SettlementSuggestion {
+  fromMemberId: string;
+  fromMemberName: string;
+  toMemberId: string;
+  toMemberName: string;
+  amount: number;
+}
+
+export interface MemberSettlementBalance {
+  memberId: string;
+  memberName: string;
+  balance: number;
+}
+
+export interface TripSettlementSummary {
+  memberBalances: MemberSettlementBalance[];
+  suggestions: SettlementSuggestion[];
+  unassignedExpenseCount: number;
+}
 
 export interface Category {
   id: string;
@@ -30,6 +70,8 @@ export interface Expense {
   localAmount?: number;
   exchangeRate?: number;
   tags?: string[];
+  paidByMemberId?: string;
+  splitShares?: ExpenseSplitShare[];
 }
 
 export interface ExpenseTemplate {
@@ -65,6 +107,7 @@ export interface Trip {
   budget: number;
   image?: string;
   createdAt: string; // ISO string
+  members?: TripMember[];
 }
 
 export interface DataTransferPayload {
@@ -73,6 +116,7 @@ export interface DataTransferPayload {
   exportedAt: string;
   trips: Trip[];
   expenses: Expense[];
+  settlements: SettlementRecord[];
   expenseTemplates: ExpenseTemplate[];
   categories: Category[];
   currency: string;
@@ -90,6 +134,7 @@ export interface DataImportResult {
 interface TripState {
   trips: Trip[];
   expenses: Expense[];
+  settlements: SettlementRecord[];
   expenseTemplates: ExpenseTemplate[];
   categories: Category[];
   currency: string;
@@ -110,6 +155,13 @@ interface TripState {
   updateExpense: (id: string, expense: Partial<Expense>) => void;
   deleteExpense: (id: string) => void;
 
+  addTripMember: (tripId: string, memberName: string) => TripMember | null;
+  removeTripMember: (tripId: string, memberId: string) => boolean;
+  addSettlement: (
+    settlement: Omit<SettlementRecord, 'id' | 'date'> & { date?: string }
+  ) => SettlementRecord | null;
+  getTripSettlementSummary: (tripId: string) => TripSettlementSummary;
+
   addExpenseTemplate: (template: Omit<ExpenseTemplate, 'id' | 'createdAt' | 'updatedAt' | 'lastUsedAt'>) => void;
   deleteExpenseTemplate: (id: string) => void;
   touchExpenseTemplate: (id: string) => void;
@@ -124,6 +176,7 @@ interface TripState {
 type PersistedTripState = {
   trips?: unknown;
   expenses?: unknown;
+  settlements?: unknown;
   expenseTemplates?: unknown;
   categories?: unknown;
   currency?: unknown;
@@ -132,6 +185,7 @@ type PersistedTripState = {
 type PersistableStateSlice = {
   trips: Trip[];
   expenses: Expense[];
+  settlements: SettlementRecord[];
   expenseTemplates: ExpenseTemplate[];
   categories: Category[];
   currency: string;
@@ -155,7 +209,7 @@ const hasImportCollections = (value: unknown) => {
   }
 
   const candidate = value as Record<string, unknown>;
-  return ['trips', 'expenses', 'expenseTemplates', 'categories'].some((key) => {
+  return ['trips', 'expenses', 'settlements', 'expenseTemplates', 'categories'].some((key) => {
     return Array.isArray(candidate[key]);
   });
 };
@@ -183,6 +237,12 @@ const DEFAULT_CATEGORIES: Category[] = [
 ];
 
 const generateId = () => Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
+
+const toMinorUnits = (amount: number) => Math.round(amount * 100);
+
+const fromMinorUnits = (amount: number) => Number((amount / 100).toFixed(2));
+
+const createTripMemberMapKey = (tripId: string, memberId: string) => `${tripId}:${memberId}`;
 
 const toNormalizedIso = (value: unknown) => {
   if (typeof value !== 'string') {
@@ -305,6 +365,119 @@ const normalizeExpenseAttachments = (value: unknown): ExpenseAttachment[] | unde
   return uniqueAttachments.length > 0 ? uniqueAttachments : undefined;
 };
 
+const normalizePersistedTripMember = (raw: any): TripMember | null => {
+  const name = normalizeName(raw?.name);
+  const addedAt = toNormalizedIso(raw?.addedAt) || new Date().toISOString();
+
+  if (!name) {
+    return null;
+  }
+
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : `member-${generateId()}`,
+    name,
+    addedAt,
+  };
+};
+
+const normalizeTripMembers = (value: unknown): TripMember[] | undefined => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const members = value
+    .map(normalizePersistedTripMember)
+    .filter((member): member is TripMember => Boolean(member));
+
+  if (members.length === 0) {
+    return undefined;
+  }
+
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
+  const uniqueMembers = members.filter((member) => {
+    const normalizedName = member.name.toLowerCase();
+    if (seenIds.has(member.id) || seenNames.has(normalizedName)) {
+      return false;
+    }
+
+    seenIds.add(member.id);
+    seenNames.add(normalizedName);
+    return true;
+  });
+
+  return uniqueMembers.length > 0 ? uniqueMembers : undefined;
+};
+
+const normalizeExpenseSplitShares = (
+  value: unknown,
+  memberIdSet?: Set<string>
+): ExpenseSplitShare[] | undefined => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const mergedShares = new Map<string, number>();
+
+  value.forEach((raw) => {
+    const memberId = typeof raw?.memberId === 'string' ? raw.memberId : '';
+    const amount = normalizePositiveNumber(raw?.amount);
+
+    if (!memberId || amount === undefined) {
+      return;
+    }
+
+    if (memberIdSet && !memberIdSet.has(memberId)) {
+      return;
+    }
+
+    mergedShares.set(memberId, (mergedShares.get(memberId) || 0) + amount);
+  });
+
+  if (mergedShares.size === 0) {
+    return undefined;
+  }
+
+  const normalizedShares = Array.from(mergedShares.entries())
+    .map(([memberId, amount]) => ({
+      memberId,
+      amount: Number(amount.toFixed(2)),
+    }))
+    .filter((share) => share.amount > 0);
+
+  if (normalizedShares.length === 0) {
+    return undefined;
+  }
+
+  const totalAmount = normalizedShares.reduce((sum, share) => sum + share.amount, 0);
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+    return undefined;
+  }
+
+  return normalizedShares;
+};
+
+const resolveExpenseGroupFields = (
+  paidByValue: unknown,
+  splitSharesValue: unknown,
+  memberIdSet?: Set<string>
+) => {
+  const paidByMemberId = typeof paidByValue === 'string' ? paidByValue : '';
+  const splitShares = normalizeExpenseSplitShares(splitSharesValue, memberIdSet);
+
+  if (!memberIdSet || memberIdSet.size === 0 || !paidByMemberId || !memberIdSet.has(paidByMemberId) || !splitShares) {
+    return {
+      paidByMemberId: undefined,
+      splitShares: undefined,
+    };
+  }
+
+  return {
+    paidByMemberId,
+    splitShares,
+  };
+};
+
 const normalizePersistedCategory = (raw: any): Category | null => {
   const name = normalizeName(raw?.name);
   const icon = normalizeName(raw?.icon);
@@ -366,6 +539,7 @@ const normalizePersistedTrip = (raw: any): Trip | null => {
   const endDate = toNormalizedIso(raw?.endDate);
   const budget = typeof raw?.budget === 'number' ? raw.budget : Number(raw?.budget);
   const createdAt = toNormalizedIso(raw?.createdAt) || new Date().toISOString();
+  const members = normalizeTripMembers(raw?.members);
 
   if (!title || !startDate || !endDate || !Number.isFinite(budget) || budget <= 0) {
     return null;
@@ -383,13 +557,15 @@ const normalizePersistedTrip = (raw: any): Trip | null => {
     budget,
     image: typeof raw?.image === 'string' && raw.image ? raw.image : undefined,
     createdAt,
+    members,
   };
 };
 
 const normalizePersistedExpense = (
   raw: any,
   tripIdSet: Set<string>,
-  categoryIdSet: Set<string>
+  categoryIdSet: Set<string>,
+  tripMemberIdSetByTripId: Map<string, Set<string>>
 ): Expense | null => {
   const tripId = typeof raw?.tripId === 'string' ? raw.tripId : '';
   const categoryId = typeof raw?.categoryId === 'string' ? raw.categoryId : '';
@@ -410,6 +586,12 @@ const normalizePersistedExpense = (
     raw?.localAmount,
     raw?.exchangeRate
   );
+  const tripMemberIdSet = tripMemberIdSetByTripId.get(tripId);
+  const groupFields = resolveExpenseGroupFields(
+    raw?.paidByMemberId,
+    raw?.splitShares,
+    tripMemberIdSet,
+  );
 
   return {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : `exp-${generateId()}`,
@@ -422,6 +604,199 @@ const normalizePersistedExpense = (
     attachments: normalizeExpenseAttachments(raw?.attachments),
     ...foreignCurrency,
     tags: Array.isArray(raw?.tags) ? raw.tags.filter((t: any): t is string => typeof t === 'string' && t.trim() !== '') : undefined,
+    ...groupFields,
+  };
+};
+
+const normalizePersistedSettlement = (
+  raw: any,
+  tripIdSet: Set<string>,
+  tripMemberIdSetByTripId: Map<string, Set<string>>
+): SettlementRecord | null => {
+  const tripId = typeof raw?.tripId === 'string' ? raw.tripId : '';
+  const fromMemberId = typeof raw?.fromMemberId === 'string' ? raw.fromMemberId : '';
+  const toMemberId = typeof raw?.toMemberId === 'string' ? raw.toMemberId : '';
+  const amount = normalizePositiveNumber(raw?.amount);
+  const date = toNormalizedIso(raw?.date) || new Date().toISOString();
+
+  if (!tripIdSet.has(tripId) || !fromMemberId || !toMemberId || fromMemberId === toMemberId || amount === undefined) {
+    return null;
+  }
+
+  const memberIdSet = tripMemberIdSetByTripId.get(tripId);
+  if (!memberIdSet || !memberIdSet.has(fromMemberId) || !memberIdSet.has(toMemberId)) {
+    return null;
+  }
+
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : `stl-${generateId()}`,
+    tripId,
+    fromMemberId,
+    toMemberId,
+    amount,
+    date,
+  };
+};
+
+const buildTripSettlementSummary = (
+  trip: Trip | undefined,
+  expenses: Expense[],
+  settlements: SettlementRecord[]
+): TripSettlementSummary => {
+  const members = trip?.members || [];
+  if (!trip || members.length === 0) {
+    return {
+      memberBalances: [],
+      suggestions: [],
+      unassignedExpenseCount: 0,
+    };
+  }
+
+  const memberById = new Map(members.map((member) => [member.id, member]));
+  const memberBalanceById = new Map<string, number>(members.map((member) => [member.id, 0]));
+
+  let unassignedExpenseCount = 0;
+
+  expenses
+    .filter((expense) => expense.tripId === trip.id)
+    .forEach((expense) => {
+      const paidByMemberId = expense.paidByMemberId;
+      const splitShares = expense.splitShares;
+
+      if (!paidByMemberId || !memberById.has(paidByMemberId) || !splitShares || splitShares.length === 0) {
+        unassignedExpenseCount += 1;
+        return;
+      }
+
+      const normalizedSplitShares = splitShares
+        .map((share) => {
+          if (!memberById.has(share.memberId)) {
+            return null;
+          }
+
+          const shareInMinorUnits = toMinorUnits(share.amount);
+          if (shareInMinorUnits <= 0) {
+            return null;
+          }
+
+          return {
+            memberId: share.memberId,
+            amount: shareInMinorUnits,
+          };
+        })
+        .filter((share): share is { memberId: string; amount: number } => Boolean(share));
+
+      if (normalizedSplitShares.length === 0) {
+        unassignedExpenseCount += 1;
+        return;
+      }
+
+      const totalSplitAmount = normalizedSplitShares.reduce((sum, share) => sum + share.amount, 0);
+      if (totalSplitAmount <= 0) {
+        unassignedExpenseCount += 1;
+        return;
+      }
+
+      const payerBalance = memberBalanceById.get(paidByMemberId) || 0;
+
+      if (expense.amount < 0) {
+        memberBalanceById.set(paidByMemberId, payerBalance - totalSplitAmount);
+        normalizedSplitShares.forEach((share) => {
+          const currentBalance = memberBalanceById.get(share.memberId) || 0;
+          memberBalanceById.set(share.memberId, currentBalance + share.amount);
+        });
+        return;
+      }
+
+      memberBalanceById.set(paidByMemberId, payerBalance + totalSplitAmount);
+      normalizedSplitShares.forEach((share) => {
+        const currentBalance = memberBalanceById.get(share.memberId) || 0;
+        memberBalanceById.set(share.memberId, currentBalance - share.amount);
+      });
+    });
+
+  settlements
+    .filter((settlement) => settlement.tripId === trip.id)
+    .forEach((settlement) => {
+      if (!memberById.has(settlement.fromMemberId) || !memberById.has(settlement.toMemberId)) {
+        return;
+      }
+
+      const amount = toMinorUnits(settlement.amount);
+      if (amount <= 0) {
+        return;
+      }
+
+      memberBalanceById.set(
+        settlement.fromMemberId,
+        (memberBalanceById.get(settlement.fromMemberId) || 0) + amount,
+      );
+      memberBalanceById.set(
+        settlement.toMemberId,
+        (memberBalanceById.get(settlement.toMemberId) || 0) - amount,
+      );
+    });
+
+  const memberBalances: MemberSettlementBalance[] = members.map((member) => ({
+    memberId: member.id,
+    memberName: member.name,
+    balance: fromMinorUnits(memberBalanceById.get(member.id) || 0),
+  }));
+
+  const creditors = memberBalances
+    .map((member) => ({
+      memberId: member.memberId,
+      memberName: member.memberName,
+      balance: toMinorUnits(member.balance),
+    }))
+    .filter((member) => member.balance > 0)
+    .sort((a, b) => b.balance - a.balance);
+
+  const debtors = memberBalances
+    .map((member) => ({
+      memberId: member.memberId,
+      memberName: member.memberName,
+      balance: toMinorUnits(member.balance),
+    }))
+    .filter((member) => member.balance < 0)
+    .sort((a, b) => a.balance - b.balance);
+
+  const suggestions: SettlementSuggestion[] = [];
+  let creditorIndex = 0;
+  let debtorIndex = 0;
+
+  while (creditorIndex < creditors.length && debtorIndex < debtors.length) {
+    const creditor = creditors[creditorIndex];
+    const debtor = debtors[debtorIndex];
+
+    const transferAmount = Math.min(creditor.balance, Math.abs(debtor.balance));
+
+    if (transferAmount > 0) {
+      suggestions.push({
+        fromMemberId: debtor.memberId,
+        fromMemberName: debtor.memberName,
+        toMemberId: creditor.memberId,
+        toMemberName: creditor.memberName,
+        amount: fromMinorUnits(transferAmount),
+      });
+    }
+
+    creditor.balance -= transferAmount;
+    debtor.balance += transferAmount;
+
+    if (creditor.balance <= 0) {
+      creditorIndex += 1;
+    }
+
+    if (debtor.balance >= 0) {
+      debtorIndex += 1;
+    }
+  }
+
+  return {
+    memberBalances,
+    suggestions,
+    unassignedExpenseCount,
   };
 };
 
@@ -451,11 +826,19 @@ const migratePersistedState = (persistedState: unknown): Partial<TripState> => {
     .map(normalizePersistedTrip)
     .filter((trip): trip is Trip => Boolean(trip));
   const tripIdSet = new Set(trips.map((trip) => trip.id));
+  const tripMemberIdSetByTripId = new Map<string, Set<string>>(
+    trips.map((trip) => [trip.id, new Set((trip.members || []).map((member) => member.id))])
+  );
 
   const rawExpenses = Array.isArray(state.expenses) ? state.expenses : [];
   const expenses = rawExpenses
-    .map((expense) => normalizePersistedExpense(expense, tripIdSet, categoryIdSet))
+    .map((expense) => normalizePersistedExpense(expense, tripIdSet, categoryIdSet, tripMemberIdSetByTripId))
     .filter((expense): expense is Expense => Boolean(expense));
+
+  const rawSettlements = Array.isArray(state.settlements) ? state.settlements : [];
+  const settlements = rawSettlements
+    .map((settlement) => normalizePersistedSettlement(settlement, tripIdSet, tripMemberIdSetByTripId))
+    .filter((settlement): settlement is SettlementRecord => Boolean(settlement));
 
   const rawTemplates = Array.isArray(state.expenseTemplates) ? state.expenseTemplates : [];
   const expenseTemplates = rawTemplates
@@ -473,6 +856,7 @@ const migratePersistedState = (persistedState: unknown): Partial<TripState> => {
   return {
     trips,
     expenses,
+    settlements,
     expenseTemplates,
     categories,
     currency: normalizeCurrency(
@@ -487,6 +871,7 @@ const toPersistableStateSlice = (persistedState: unknown): PersistableStateSlice
   return {
     trips: dedupeById(Array.isArray(migrated.trips) ? migrated.trips : []),
     expenses: dedupeById(Array.isArray(migrated.expenses) ? migrated.expenses : []),
+    settlements: dedupeById(Array.isArray(migrated.settlements) ? migrated.settlements : []),
     expenseTemplates: dedupeById(
       Array.isArray(migrated.expenseTemplates) ? migrated.expenseTemplates : []
     ),
@@ -497,6 +882,83 @@ const toPersistableStateSlice = (persistedState: unknown): PersistableStateSlice
   };
 };
 
+const mergeTripMembersForImport = (
+  existingTrip: Trip,
+  importedTrip: Trip,
+  tripMemberIdMap: Map<string, string>
+): Trip => {
+  const importedMembers = importedTrip.members || [];
+  if (importedMembers.length === 0) {
+    return existingTrip;
+  }
+
+  const existingMembers = existingTrip.members || [];
+  const membersById = new Map(existingMembers.map((member) => [member.id, member]));
+  const membersByName = new Map(existingMembers.map((member) => [member.name.toLowerCase(), member]));
+  const mergedMembers = [...existingMembers];
+  let hasChanges = false;
+
+  importedMembers.forEach((importedMember) => {
+    const mapKey = createTripMemberMapKey(importedTrip.id, importedMember.id);
+    const existingById = membersById.get(importedMember.id);
+    if (existingById) {
+      tripMemberIdMap.set(mapKey, existingById.id);
+      return;
+    }
+
+    const existingByName = membersByName.get(importedMember.name.toLowerCase());
+    if (existingByName) {
+      tripMemberIdMap.set(mapKey, existingByName.id);
+      return;
+    }
+
+    mergedMembers.push(importedMember);
+    membersById.set(importedMember.id, importedMember);
+    membersByName.set(importedMember.name.toLowerCase(), importedMember);
+    tripMemberIdMap.set(mapKey, importedMember.id);
+    hasChanges = true;
+  });
+
+  if (!hasChanges) {
+    return existingTrip;
+  }
+
+  return {
+    ...existingTrip,
+    members: mergedMembers,
+  };
+};
+
+const resolveMappedMemberIdForImport = (
+  sourceTripId: string,
+  sourceMemberId: string | undefined,
+  mappedTripId: string,
+  tripById: Map<string, Trip>,
+  tripMemberIdMap: Map<string, string>
+) => {
+  if (!sourceMemberId) {
+    return undefined;
+  }
+
+  const mappedMemberId = tripMemberIdMap.get(createTripMemberMapKey(sourceTripId, sourceMemberId));
+  if (mappedMemberId) {
+    return mappedMemberId;
+  }
+
+  const mappedTrip = tripById.get(mappedTripId);
+  if (!mappedTrip?.members?.length) {
+    return undefined;
+  }
+
+  return mappedTrip.members.some((member) => member.id === sourceMemberId)
+    ? sourceMemberId
+    : undefined;
+};
+
+const buildSettlementMergeKey = (settlement: SettlementRecord) => {
+  return `${settlement.tripId}|${settlement.fromMemberId}|${settlement.toMemberId}|${settlement.amount.toFixed(2)}|${settlement.date}`;
+};
+
 const mergePersistableState = (
   current: PersistableStateSlice,
   imported: PersistableStateSlice
@@ -505,6 +967,7 @@ const mergePersistableState = (
   const nextTrips = [...current.trips];
   const nextExpenseTemplates = [...current.expenseTemplates];
   const nextExpenses = [...current.expenses];
+  const nextSettlements = [...current.settlements];
 
   const categoryIdMap = new Map<string, string>();
   const categoryById = new Map(nextCategories.map((category) => [category.id, category]));
@@ -532,21 +995,36 @@ const mergePersistableState = (
   });
 
   const tripIdMap = new Map<string, string>();
+  const tripMemberIdMap = new Map<string, string>();
   const tripById = new Map(nextTrips.map((trip) => [trip.id, trip]));
   const tripByMergeKey = new Map(nextTrips.map((trip) => [buildTripMergeKey(trip), trip]));
   let importedTrips = 0;
 
   imported.trips.forEach((trip) => {
+    const mergeIntoTrip = (targetTrip: Trip) => {
+      const mergedTrip = mergeTripMembersForImport(targetTrip, trip, tripMemberIdMap);
+      if (mergedTrip !== targetTrip) {
+        const targetIndex = nextTrips.findIndex((item) => item.id === targetTrip.id);
+        if (targetIndex >= 0) {
+          nextTrips[targetIndex] = mergedTrip;
+        }
+        tripById.set(mergedTrip.id, mergedTrip);
+        tripByMergeKey.set(buildTripMergeKey(mergedTrip), mergedTrip);
+      }
+
+      tripIdMap.set(trip.id, targetTrip.id);
+    };
+
     const existingById = tripById.get(trip.id);
     if (existingById) {
-      tripIdMap.set(trip.id, existingById.id);
+      mergeIntoTrip(existingById);
       return;
     }
 
     const mergeKey = buildTripMergeKey(trip);
     const existingByMergeKey = tripByMergeKey.get(mergeKey);
     if (existingByMergeKey) {
-      tripIdMap.set(trip.id, existingByMergeKey.id);
+      mergeIntoTrip(existingByMergeKey);
       return;
     }
 
@@ -554,6 +1032,9 @@ const mergePersistableState = (
     tripById.set(trip.id, trip);
     tripByMergeKey.set(mergeKey, trip);
     tripIdMap.set(trip.id, trip.id);
+    (trip.members || []).forEach((member) => {
+      tripMemberIdMap.set(createTripMemberMapKey(trip.id, member.id), member.id);
+    });
     importedTrips += 1;
   });
 
@@ -598,10 +1079,35 @@ const mergePersistableState = (
       return;
     }
 
+    const mappedTrip = tripById.get(mappedTripId);
+    const mappedTripMemberIdSet = new Set((mappedTrip?.members || []).map((member) => member.id));
+    const mappedPaidByMemberId = resolveMappedMemberIdForImport(
+      expense.tripId,
+      expense.paidByMemberId,
+      mappedTripId,
+      tripById,
+      tripMemberIdMap,
+    );
+    const mappedSplitShares = normalizeExpenseSplitShares(
+      (expense.splitShares || []).map((share) => ({
+        memberId: resolveMappedMemberIdForImport(
+          expense.tripId,
+          share.memberId,
+          mappedTripId,
+          tripById,
+          tripMemberIdMap,
+        ),
+        amount: share.amount,
+      })),
+      mappedTripMemberIdSet,
+    );
+
     const nextExpense: Expense = {
       ...expense,
       tripId: mappedTripId,
       categoryId: mappedCategoryId,
+      paidByMemberId: mappedPaidByMemberId && mappedSplitShares ? mappedPaidByMemberId : undefined,
+      splitShares: mappedPaidByMemberId && mappedSplitShares ? mappedSplitShares : undefined,
     };
 
     if (expenseById.has(nextExpense.id)) {
@@ -619,6 +1125,59 @@ const mergePersistableState = (
     importedExpenses += 1;
   });
 
+  const settlementById = new Set(nextSettlements.map((settlement) => settlement.id));
+  const settlementByMergeKey = new Set(nextSettlements.map(buildSettlementMergeKey));
+
+  imported.settlements.forEach((settlement) => {
+    const mappedTripId = tripIdMap.get(settlement.tripId) || settlement.tripId;
+    if (!tripIdSet.has(mappedTripId)) {
+      return;
+    }
+
+    const mappedFromMemberId = resolveMappedMemberIdForImport(
+      settlement.tripId,
+      settlement.fromMemberId,
+      mappedTripId,
+      tripById,
+      tripMemberIdMap,
+    );
+    const mappedToMemberId = resolveMappedMemberIdForImport(
+      settlement.tripId,
+      settlement.toMemberId,
+      mappedTripId,
+      tripById,
+      tripMemberIdMap,
+    );
+    const amount = normalizePositiveNumber(settlement.amount);
+    const date = toNormalizedIso(settlement.date);
+
+    if (!mappedFromMemberId || !mappedToMemberId || mappedFromMemberId === mappedToMemberId || amount === undefined || !date) {
+      return;
+    }
+
+    const nextSettlement: SettlementRecord = {
+      ...settlement,
+      tripId: mappedTripId,
+      fromMemberId: mappedFromMemberId,
+      toMemberId: mappedToMemberId,
+      amount,
+      date,
+    };
+
+    if (settlementById.has(nextSettlement.id)) {
+      return;
+    }
+
+    const mergeKey = buildSettlementMergeKey(nextSettlement);
+    if (settlementByMergeKey.has(mergeKey)) {
+      return;
+    }
+
+    nextSettlements.push(nextSettlement);
+    settlementById.add(nextSettlement.id);
+    settlementByMergeKey.add(mergeKey);
+  });
+
   nextExpenseTemplates.sort((a, b) => {
     return new Date(b.lastUsedAt || b.updatedAt).getTime() - new Date(a.lastUsedAt || a.updatedAt).getTime();
   });
@@ -627,6 +1186,7 @@ const mergePersistableState = (
     nextState: {
       trips: nextTrips,
       expenses: nextExpenses,
+      settlements: nextSettlements,
       expenseTemplates: nextExpenseTemplates,
       categories: nextCategories,
       currency: current.currency,
@@ -647,6 +1207,7 @@ export const useTripStore = create<TripState>()(
     (set, get) => ({
       trips: [],
       expenses: [],
+      settlements: [],
       expenseTemplates: [],
       categories: DEFAULT_CATEGORIES,
       currency: DEFAULT_CURRENCY,
@@ -663,6 +1224,7 @@ export const useTripStore = create<TripState>()(
           exportedAt: new Date().toISOString(),
           trips: state.trips,
           expenses: state.expenses,
+          settlements: state.settlements,
           expenseTemplates: state.expenseTemplates,
           categories: state.categories,
           currency: state.currency,
@@ -682,6 +1244,7 @@ export const useTripStore = create<TripState>()(
           const currentSlice: PersistableStateSlice = {
             trips: state.trips,
             expenses: state.expenses,
+            settlements: state.settlements,
             expenseTemplates: state.expenseTemplates,
             categories: state.categories,
             currency: state.currency,
@@ -702,12 +1265,14 @@ export const useTripStore = create<TripState>()(
 
           const { nextState, result } = mergePersistableState(currentSlice, importedSlice);
           importResult = result;
+          const hasSettlementChanges = nextState.settlements.length !== state.settlements.length;
 
           const hasChanges =
             result.importedTrips > 0
             || result.importedExpenses > 0
             || result.importedExpenseTemplates > 0
-            || result.importedCategories > 0;
+            || result.importedCategories > 0
+            || hasSettlementChanges;
 
           return hasChanges ? nextState : state;
         });
@@ -720,6 +1285,7 @@ export const useTripStore = create<TripState>()(
         const startDate = toNormalizedIso(tripData.startDate);
         const endDate = toNormalizedIso(tripData.endDate);
         const budget = Number(tripData.budget);
+        const members = normalizeTripMembers(tripData.members);
 
         if (!title || !startDate || !endDate || !Number.isFinite(budget) || budget <= 0) {
           return state;
@@ -740,6 +1306,7 @@ export const useTripStore = create<TripState>()(
               budget,
               image: typeof tripData.image === 'string' ? tripData.image : undefined,
               createdAt: new Date().toISOString(),
+              members,
             }
           ]
         };
@@ -757,6 +1324,8 @@ export const useTripStore = create<TripState>()(
         const nextStartDate = tripData.startDate ? toNormalizedIso(tripData.startDate) : existingTrip.startDate;
         const nextEndDate = tripData.endDate ? toNormalizedIso(tripData.endDate) : existingTrip.endDate;
         const nextBudget = tripData.budget === undefined ? existingTrip.budget : Number(tripData.budget);
+        const hasMembersUpdate = Object.prototype.hasOwnProperty.call(tripData, 'members');
+        const nextMembers = hasMembersUpdate ? normalizeTripMembers(tripData.members) : existingTrip.members;
 
         if (!nextTitle || !nextStartDate || !nextEndDate || !Number.isFinite(nextBudget) || nextBudget <= 0) {
           return state;
@@ -780,6 +1349,7 @@ export const useTripStore = create<TripState>()(
               endDate: nextEndDate,
               budget: nextBudget,
               image: typeof tripData.image === 'string' ? tripData.image : trip.image,
+              members: nextMembers,
             };
           })
         };
@@ -794,12 +1364,14 @@ export const useTripStore = create<TripState>()(
         return {
           trips: state.trips.filter(t => t.id !== id),
           // also delete cascading expenses
-          expenses: state.expenses.filter(e => e.tripId !== id)
+          expenses: state.expenses.filter(e => e.tripId !== id),
+          settlements: state.settlements.filter((settlement) => settlement.tripId !== id),
         };
       }),
 
       addExpense: (expenseData) => set((state) => {
-        const hasTrip = state.trips.some((trip) => trip.id === expenseData.tripId);
+        const trip = state.trips.find((item) => item.id === expenseData.tripId);
+        const hasTrip = Boolean(trip);
         const hasCategory = state.categories.some((category) => category.id === expenseData.categoryId);
         const amount = Number(expenseData.amount);
         const date = toNormalizedIso(expenseData.date);
@@ -809,6 +1381,12 @@ export const useTripStore = create<TripState>()(
           expenseData.localCurrency,
           expenseData.localAmount,
           expenseData.exchangeRate
+        );
+        const memberIdSet = new Set((trip?.members || []).map((member) => member.id));
+        const groupFields = resolveExpenseGroupFields(
+          expenseData.paidByMemberId,
+          expenseData.splitShares,
+          memberIdSet,
         );
 
         if (!hasTrip || !hasCategory || !date || !Number.isFinite(amount) || amount === 0) {
@@ -829,6 +1407,7 @@ export const useTripStore = create<TripState>()(
               attachments,
               ...foreignCurrency,
               tags: expenseData.tags,
+              ...groupFields,
             }
           ]
         };
@@ -868,6 +1447,15 @@ export const useTripStore = create<TripState>()(
 
         const hasTrip = state.trips.some((trip) => trip.id === nextTripId);
         const hasCategory = state.categories.some((category) => category.id === nextCategoryId);
+        const nextTrip = state.trips.find((trip) => trip.id === nextTripId);
+        const memberIdSet = new Set((nextTrip?.members || []).map((member) => member.id));
+        const hasPaidByUpdate = Object.prototype.hasOwnProperty.call(expenseData, 'paidByMemberId');
+        const hasSplitSharesUpdate = Object.prototype.hasOwnProperty.call(expenseData, 'splitShares');
+        const groupFields = resolveExpenseGroupFields(
+          hasPaidByUpdate ? expenseData.paidByMemberId : existingExpense.paidByMemberId,
+          hasSplitSharesUpdate ? expenseData.splitShares : existingExpense.splitShares,
+          memberIdSet,
+        );
 
         if (!hasTrip || !hasCategory || !nextDate || !Number.isFinite(nextAmount) || nextAmount === 0 || !nextTitle) {
           return state;
@@ -891,6 +1479,7 @@ export const useTripStore = create<TripState>()(
               attachments: nextAttachments,
               ...foreignCurrency,
               tags: expenseData.tags !== undefined ? expenseData.tags : expense.tags,
+              ...groupFields,
             };
           })
         };
@@ -905,6 +1494,155 @@ export const useTripStore = create<TripState>()(
           expenses: state.expenses.filter(e => e.id !== id)
         };
       }),
+
+      addTripMember: (tripId, memberName) => {
+        let createdMember: TripMember | null = null;
+
+        set((state) => {
+          const normalizedName = normalizeName(memberName);
+          if (!normalizedName) {
+            return state;
+          }
+
+          const trip = state.trips.find((item) => item.id === tripId);
+          if (!trip) {
+            return state;
+          }
+
+          const existingMembers = trip.members || [];
+          const alreadyExists = existingMembers.some((member) => {
+            return member.name.toLowerCase() === normalizedName.toLowerCase();
+          });
+
+          if (alreadyExists) {
+            return state;
+          }
+
+          createdMember = {
+            id: `member-${generateId()}`,
+            name: normalizedName,
+            addedAt: new Date().toISOString(),
+          };
+
+          return {
+            trips: state.trips.map((item) => {
+              if (item.id !== tripId) {
+                return item;
+              }
+
+              return {
+                ...item,
+                members: [...existingMembers, createdMember as TripMember],
+              };
+            }),
+          };
+        });
+
+        return createdMember;
+      },
+
+      removeTripMember: (tripId, memberId) => {
+        let removed = false;
+
+        set((state) => {
+          const trip = state.trips.find((item) => item.id === tripId);
+          if (!trip) {
+            return state;
+          }
+
+          const members = trip.members || [];
+          if (!members.some((member) => member.id === memberId)) {
+            return state;
+          }
+
+          const hasLinkedExpenses = state.expenses.some((expense) => {
+            if (expense.tripId !== tripId) {
+              return false;
+            }
+
+            if (expense.paidByMemberId === memberId) {
+              return true;
+            }
+
+            return (expense.splitShares || []).some((share) => share.memberId === memberId);
+          });
+
+          const hasLinkedSettlements = state.settlements.some((settlement) => {
+            return settlement.tripId === tripId
+              && (settlement.fromMemberId === memberId || settlement.toMemberId === memberId);
+          });
+
+          if (hasLinkedExpenses || hasLinkedSettlements) {
+            return state;
+          }
+
+          removed = true;
+
+          return {
+            trips: state.trips.map((item) => {
+              if (item.id !== tripId) {
+                return item;
+              }
+
+              return {
+                ...item,
+                members: members.filter((member) => member.id !== memberId),
+              };
+            }),
+          };
+        });
+
+        return removed;
+      },
+
+      addSettlement: (settlementData) => {
+        let createdSettlement: SettlementRecord | null = null;
+
+        set((state) => {
+          const trip = state.trips.find((item) => item.id === settlementData.tripId);
+          if (!trip) {
+            return state;
+          }
+
+          const memberIdSet = new Set((trip.members || []).map((member) => member.id));
+          const amount = normalizePositiveNumber(settlementData.amount);
+          const date = settlementData.date
+            ? toNormalizedIso(settlementData.date)
+            : new Date().toISOString();
+
+          if (
+            amount === undefined
+            || !date
+            || settlementData.fromMemberId === settlementData.toMemberId
+            || !memberIdSet.has(settlementData.fromMemberId)
+            || !memberIdSet.has(settlementData.toMemberId)
+          ) {
+            return state;
+          }
+
+          createdSettlement = {
+            id: `stl-${generateId()}`,
+            tripId: settlementData.tripId,
+            fromMemberId: settlementData.fromMemberId,
+            toMemberId: settlementData.toMemberId,
+            amount,
+            date,
+          };
+
+          return {
+            settlements: [...state.settlements, createdSettlement as SettlementRecord],
+          };
+        });
+
+        return createdSettlement;
+      },
+
+      getTripSettlementSummary: (tripId) => {
+        const state = get();
+        const trip = state.trips.find((item) => item.id === tripId);
+
+        return buildTripSettlementSummary(trip, state.expenses, state.settlements);
+      },
 
       addExpenseTemplate: (templateData) => set((state) => {
         const name = normalizeName(templateData.name);
@@ -1072,6 +1810,7 @@ export const useTripStore = create<TripState>()(
       partialize: (state) => ({
         trips: state.trips,
         expenses: state.expenses,
+        settlements: state.settlements,
         expenseTemplates: state.expenseTemplates,
         categories: state.categories,
         currency: state.currency,

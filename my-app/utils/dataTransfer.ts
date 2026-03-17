@@ -479,10 +479,11 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
 
     return {
         app: 'triptrack',
-        formatVersion: 1,
+        formatVersion: 2,
         exportedAt: new Date().toISOString(),
         trips: Array.from(tripsById.values()),
         expenses: Array.from(expensesById.values()),
+        settlements: [],
         expenseTemplates: [],
         categories: Array.from(categoriesById.values()),
         currency: normalizeCurrency(inferredCurrency || DEFAULT_CURRENCY),

@@ -1,13 +1,14 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AlertTriangle, ArrowLeft, Plus, Pencil, Trash2 } from 'lucide-react-native';
+import { AlertTriangle, ArrowLeft, Plus, Pencil, Trash2, Users, X } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { Colors, Sizing, Border, Shadows } from '../../../constants/theme';
 import { useColorScheme } from '../../../hooks/use-color-scheme';
-import { useTripStore } from '../../../store/useTripStore';
+import { Button } from '../../../components/Button';
+import { useTripStore, type SettlementSuggestion } from '../../../store/useTripStore';
 import { Card } from '../../../components/Card';
 import { formatCurrencyValue } from '../../../utils/currency';
 import { getCategoryIconByName } from '../../../utils/categoryIcons';
@@ -20,9 +21,16 @@ export default function TripDashboard() {
 
   const trips = useTripStore(state => state.trips);
   const expenses = useTripStore(state => state.expenses);
+  const settlements = useTripStore(state => state.settlements);
   const categories = useTripStore(state => state.categories);
   const deleteTrip = useTripStore(state => state.deleteTrip);
+  const addTripMember = useTripStore(state => state.addTripMember);
+  const removeTripMember = useTripStore(state => state.removeTripMember);
+  const addSettlement = useTripStore(state => state.addSettlement);
+  const getTripSettlementSummary = useTripStore(state => state.getTripSettlementSummary);
   const currency = useTripStore(state => state.currency);
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
 
   const tripId = typeof id === 'string' ? id : '';
   const trip = trips.find(t => t.id === tripId);
@@ -52,6 +60,10 @@ export default function TripDashboard() {
   const recentExpenses = useMemo(() => {
     return tripExpenses.slice(0, 5);
   }, [tripExpenses]);
+  const tripSettlementCount = useMemo(() => {
+    return settlements.filter((settlement) => settlement.tripId === tripId).length;
+  }, [settlements, tripId]);
+  const settlementSummary = getTripSettlementSummary(tripId);
 
   if (!trip) {
     return (
@@ -84,6 +96,64 @@ export default function TripDashboard() {
         },
       ]
     );
+  };
+
+  const handleAddMember = () => {
+    if (!trip) {
+      return;
+    }
+
+    const createdMember = addTripMember(trip.id, newMemberName);
+    if (!createdMember) {
+      Alert.alert('Unable to add member', 'Enter a unique name to add a group member.');
+      return;
+    }
+
+    setNewMemberName('');
+  };
+
+  const handleRemoveMember = (memberId: string, memberName: string) => {
+    if (!trip) {
+      return;
+    }
+
+    Alert.alert(
+      'Remove member?',
+      `Remove ${memberName} from this trip group?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            const removed = removeTripMember(trip.id, memberId);
+            if (!removed) {
+              Alert.alert(
+                'Member in use',
+                'This member is linked to split expenses or settlements. Edit those entries first.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleSettleSuggestion = (suggestion: SettlementSuggestion) => {
+    if (!trip) {
+      return;
+    }
+
+    const createdSettlement = addSettlement({
+      tripId: trip.id,
+      fromMemberId: suggestion.fromMemberId,
+      toMemberId: suggestion.toMemberId,
+      amount: suggestion.amount,
+    });
+
+    if (!createdSettlement) {
+      Alert.alert('Unable to settle', 'Please review member setup and try again.');
+    }
   };
 
   const dailyAverage = totalSpent / Math.max(1, forecast?.totalDays || 1);
@@ -198,6 +268,90 @@ export default function TripDashboard() {
             </Card>
           )}
 
+          <Card style={styles.settlementCard}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.groupTitleRow}>
+                <Users size={18} color={theme.primary} />
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>Group Settlement</Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.groupManageButton, { backgroundColor: theme.primaryLight }]}
+                onPress={() => setIsGroupModalOpen(true)}
+              >
+                <Text style={[styles.groupManageButtonText, { color: theme.primary }]}>Manage</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.groupSettlementMeta, { color: theme.textMuted }]}>
+              {tripSettlementCount} recorded settlement{tripSettlementCount === 1 ? '' : 's'}
+            </Text>
+
+            {(trip.members || []).length === 0 ? (
+              <Text style={[styles.groupEmptyText, { color: theme.textMuted }]}>Add trip members to start split tracking and settle-up suggestions.</Text>
+            ) : (
+              <>
+                <View style={styles.balanceList}>
+                  {settlementSummary.memberBalances.map((memberBalance) => {
+                    const isCreditor = memberBalance.balance > 0;
+                    const isDebtor = memberBalance.balance < 0;
+                    const balanceText = isCreditor
+                      ? `Receives ${formatCurrency(memberBalance.balance)}`
+                      : isDebtor
+                        ? `Owes ${formatCurrency(Math.abs(memberBalance.balance))}`
+                        : 'Settled';
+
+                    return (
+                      <View key={memberBalance.memberId} style={[styles.balanceItem, { borderColor: theme.border }]}>
+                        <Text style={[styles.balanceName, { color: theme.text }]}>{memberBalance.memberName}</Text>
+                        <Text
+                          style={[
+                            styles.balanceValue,
+                            { color: isCreditor ? theme.success : isDebtor ? theme.danger : theme.textMuted },
+                          ]}
+                        >
+                          {balanceText}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                {settlementSummary.unassignedExpenseCount > 0 && (
+                  <View style={[styles.unassignedNotice, { backgroundColor: `${theme.category.orange}18` }]}>
+                    <AlertTriangle size={14} color={theme.category.orange} />
+                    <Text style={[styles.unassignedNoticeText, { color: theme.category.orange }]}>
+                      {settlementSummary.unassignedExpenseCount} expense{settlementSummary.unassignedExpenseCount === 1 ? '' : 's'} missing split info.
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.suggestionSection}>
+                  <Text style={[styles.suggestionTitle, { color: theme.text }]}>Settle Suggestions</Text>
+                  {settlementSummary.suggestions.length === 0 ? (
+                    <Text style={[styles.suggestionEmptyText, { color: theme.textMuted }]}>Everyone is settled up.</Text>
+                  ) : (
+                    settlementSummary.suggestions.map((suggestion, index) => (
+                      <View key={`${suggestion.fromMemberId}-${suggestion.toMemberId}-${index}`} style={[styles.suggestionRow, { borderColor: theme.border }]}>
+                        <View style={styles.suggestionInfo}>
+                          <Text style={[styles.suggestionText, { color: theme.text }]}>
+                            {suggestion.fromMemberName} pays {suggestion.toMemberName}
+                          </Text>
+                          <Text style={[styles.suggestionAmount, { color: theme.textMuted }]}>{formatCurrency(suggestion.amount)}</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[styles.settleButton, { backgroundColor: theme.primaryLight }]}
+                          onPress={() => handleSettleSuggestion(suggestion)}
+                        >
+                          <Text style={[styles.settleButtonText, { color: theme.primary }]}>Settle</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))
+                  )}
+                </View>
+              </>
+            )}
+          </Card>
+
           <Card style={styles.analyticsCard}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Analytics</Text>
@@ -292,6 +446,56 @@ export default function TripDashboard() {
 
         </View>
       </ScrollView>
+
+      <Modal
+        visible={isGroupModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setIsGroupModalOpen(false)}
+      >
+        <View style={styles.groupModalOverlay}>
+          <SafeAreaView style={[styles.groupModalCard, { backgroundColor: theme.surface }]}>
+            <View style={styles.groupModalHeader}>
+              <Text style={[styles.groupModalTitle, { color: theme.text }]}>Trip Members</Text>
+              <TouchableOpacity
+                style={[styles.groupModalCloseButton, { backgroundColor: theme.primaryLight }]}
+                onPress={() => setIsGroupModalOpen(false)}
+              >
+                <X size={16} color={theme.primary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.groupMemberInputWrap, { borderColor: theme.border, backgroundColor: theme.background }]}>
+              <TextInput
+                value={newMemberName}
+                onChangeText={setNewMemberName}
+                placeholder="Add member name"
+                placeholderTextColor={theme.icon}
+                style={[styles.groupMemberInput, { color: theme.text }]}
+              />
+              <Button title="Add" size="sm" onPress={handleAddMember} style={styles.groupMemberAddButton} />
+            </View>
+
+            <ScrollView contentContainerStyle={styles.groupMemberList} showsVerticalScrollIndicator={false}>
+              {(trip.members || []).length === 0 ? (
+                <Text style={[styles.groupEmptyText, { color: theme.textMuted }]}>No members yet.</Text>
+              ) : (
+                (trip.members || []).map((member) => (
+                  <View key={member.id} style={[styles.groupMemberRow, { borderColor: theme.border }]}>
+                    <Text style={[styles.groupMemberName, { color: theme.text }]}>{member.name}</Text>
+                    <TouchableOpacity
+                      style={[styles.groupRemoveButton, { backgroundColor: `${theme.danger}16` }]}
+                      onPress={() => handleRemoveMember(member.id, member.name)}
+                    >
+                      <Text style={[styles.groupRemoveButtonText, { color: theme.danger }]}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
 
       {/* Floating Add Expense Button */}
       <TouchableOpacity
@@ -434,6 +638,178 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     lineHeight: 16,
+  },
+  settlementCard: {
+    marginBottom: Sizing.md,
+    gap: Sizing.md,
+  },
+  groupTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  groupManageButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Border.pill,
+  },
+  groupManageButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  groupSettlementMeta: {
+    fontSize: 12,
+    marginTop: -Sizing.sm,
+  },
+  groupEmptyText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  balanceList: {
+    gap: Sizing.sm,
+  },
+  balanceItem: {
+    borderWidth: 1,
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.md,
+    paddingVertical: Sizing.sm,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  balanceName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  balanceValue: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  unassignedNotice: {
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.sm,
+    paddingVertical: Sizing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Sizing.xs,
+  },
+  unassignedNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+  },
+  suggestionSection: {
+    gap: Sizing.sm,
+  },
+  suggestionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  suggestionEmptyText: {
+    fontSize: 13,
+  },
+  suggestionRow: {
+    borderWidth: 1,
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.sm,
+    paddingVertical: Sizing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Sizing.sm,
+  },
+  suggestionInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  suggestionText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  suggestionAmount: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  settleButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Border.pill,
+  },
+  settleButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  groupModalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  groupModalCard: {
+    minHeight: 340,
+    maxHeight: '85%',
+    borderTopLeftRadius: Border.xl,
+    borderTopRightRadius: Border.xl,
+    padding: Sizing.md,
+    gap: Sizing.md,
+  },
+  groupModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  groupModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  groupModalCloseButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  groupMemberInputWrap: {
+    borderWidth: 1,
+    borderRadius: Border.md,
+    padding: Sizing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Sizing.sm,
+  },
+  groupMemberInput: {
+    flex: 1,
+    fontSize: 14,
+    height: 40,
+  },
+  groupMemberAddButton: {
+    paddingHorizontal: Sizing.md,
+  },
+  groupMemberList: {
+    gap: Sizing.sm,
+    paddingBottom: Sizing.lg,
+  },
+  groupMemberRow: {
+    borderWidth: 1,
+    borderRadius: Border.md,
+    paddingHorizontal: Sizing.md,
+    paddingVertical: Sizing.sm,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  groupMemberName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  groupRemoveButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Border.pill,
+  },
+  groupRemoveButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   sectionHeader: {
     flexDirection: 'row',

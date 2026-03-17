@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowRight, FileText } from 'lucide-react-native';
 import { router } from 'expo-router';
 
-import { Colors, Sizing, Shadows } from '../../constants/theme';
+import { Colors, Sizing } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';

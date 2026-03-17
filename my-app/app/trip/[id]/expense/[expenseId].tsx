@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Dimensions, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, CalendarDays, Eye, File as FileIcon, FileImage, FileText, Pencil, Tag, X } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Eye, File as FileIcon, FileImage, FileText, Pencil, Tag, Users, X } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { Image } from 'expo-image';
@@ -116,6 +116,15 @@ export default function ExpenseDetailsScreen() {
     const isRefund = expense.amount < 0;
     const signedAmount = formatCurrencyValue(Math.abs(expense.amount), currency);
     const attachments = expense.attachments || [];
+    const tripMemberById = new Map((trip.members || []).map((member) => [member.id, member.name]));
+    const paidByMemberName = expense.paidByMemberId ? tripMemberById.get(expense.paidByMemberId) : undefined;
+    const splitSummaryText = (expense.splitShares || [])
+        .filter((share) => tripMemberById.has(share.memberId))
+        .map((share) => {
+            const memberName = tripMemberById.get(share.memberId) || 'Member';
+            return `${memberName}: ${formatCurrencyValue(share.amount, currency)}`;
+        })
+        .join(' • ');
 
     const handleOpenAttachment = async (attachment: ExpenseAttachment) => {
         if (isImageAttachment(attachment)) {
@@ -192,6 +201,18 @@ export default function ExpenseDetailsScreen() {
                             <Tag color={theme.icon} size={16} />
                             <Text style={[styles.metaText, { color: theme.textMuted }]}>{category?.name || 'Other'}</Text>
                         </View>
+                        {!!paidByMemberName && (
+                            <View style={styles.metaRow}>
+                                <Users color={theme.icon} size={16} />
+                                <Text style={[styles.metaText, { color: theme.textMuted }]}>Paid by {paidByMemberName}</Text>
+                            </View>
+                        )}
+                        {!!splitSummaryText && (
+                            <View style={styles.metaRow}>
+                                <Text style={{ color: theme.icon, fontSize: 16, fontWeight: '700' }}>=</Text>
+                                <Text style={[styles.metaText, { color: theme.textMuted }]}>Split: {splitSummaryText}</Text>
+                            </View>
+                        )}
                         {!!expense.tags && expense.tags.length > 0 && (
                             <View style={styles.metaRow}>
                                 <Text style={{ color: theme.icon, fontSize: 16, fontWeight: '700' }}>#</Text>
