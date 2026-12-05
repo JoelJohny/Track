@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, KeyboardAvoidingView, Platform, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Image as ImageIcon, Calendar, Info, Check } from 'lucide-react-native';
@@ -12,32 +12,11 @@ import { useTripStore } from '../store/useTripStore';
 import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { getCurrencySymbol } from '../utils/currency';
+import { addDaysToKey, formatDisplayDate, toDateKey } from '../utils/date';
+import { AMOUNT_DECIMALS, sanitizeDecimalInput } from '../utils/decimalInput';
+import { TRIP_IMAGE_DIRECTORY_NAME, copyIntoAppStorage, resolveStoredFileUri } from '../utils/files';
 
-
-
-const toDateInput = (isoDate: string) => {
-    const date = new Date(isoDate);
-    if (Number.isNaN(date.getTime())) {
-        return '';
-    }
-    return date.toISOString().slice(0, 10);
-};
-
-const toIsoDate = (dateString: string) => {
-    return new Date(`${dateString}T00:00:00`).toISOString();
-};
-
-const sanitizeBudget = (value: string) => {
-    let cleaned = value.replace(/[^0-9.]/g, '');
-    if (cleaned.startsWith('.')) {
-        cleaned = '0' + cleaned;
-    }
-    const parts = cleaned.split('.');
-    if (parts.length > 1) {
-        return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
-    }
-    return parts[0];
-};
+const sanitizeBudget = (value: string) => sanitizeDecimalInput(value, AMOUNT_DECIMALS);
 
 const buildMarkedRange = (startDate: string, endDate: string, primaryColor: string, mutedColor: string) => {
     if (!startDate) {
@@ -56,13 +35,8 @@ const buildMarkedRange = (startDate: string, endDate: string, primaryColor: stri
     }
 
     const result: Record<string, any> = {};
-    const start = new Date(`${startDate}T00:00:00`);
-    const end = new Date(`${endDate}T00:00:00`);
 
-    const cursor = new Date(start);
-
-    while (cursor <= end) {
-        const key = cursor.toISOString().slice(0, 10);
+    for (let key = startDate; key <= endDate; key = addDaysToKey(key, 1)) {
         const isStart = key === startDate;
         const isEnd = key === endDate;
 
@@ -72,8 +46,6 @@ const buildMarkedRange = (startDate: string, endDate: string, primaryColor: stri
             color: isStart || isEnd ? primaryColor : mutedColor,
             textColor: isStart || isEnd ? '#fff' : primaryColor,
         };
-
-        cursor.setDate(cursor.getDate() + 1);
     }
 
     return result;
@@ -95,12 +67,16 @@ export default function CreateTripScreen() {
     const isEditing = Boolean(existingTrip);
 
     const [title, setTitle] = useState(existingTrip?.title || '');
-    const [startDate, setStartDate] = useState(existingTrip ? toDateInput(existingTrip.startDate) : '');
-    const [endDate, setEndDate] = useState(existingTrip ? toDateInput(existingTrip.endDate) : '');
+    const [startDate, setStartDate] = useState(existingTrip ? toDateKey(existingTrip.startDate) || '' : '');
+    const [endDate, setEndDate] = useState(existingTrip ? toDateKey(existingTrip.endDate) || '' : '');
     const [budget, setBudget] = useState(existingTrip ? existingTrip.budget.toString() : '');
     const [imageUri, setImageUri] = useState(existingTrip?.image || '');
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isPickingImage, setIsPickingImage] = useState(false);
+    // State updates are batched, so a state flag can't stop a second tap that
+    // arrives before the next render; a ref can.
+    const isSavingRef = useRef(false);
 
     const currencySymbol = getCurrencySymbol(currency);
 
@@ -109,16 +85,16 @@ export default function CreateTripScreen() {
     }, [endDate, startDate, theme.primary, theme.primaryLight]);
 
     const rangeLabel = startDate && endDate
-        ? `${startDate} - ${endDate}`
+        ? `${formatDisplayDate(startDate)} - ${formatDisplayDate(endDate)}`
         : startDate
-            ? `${startDate} - Select end date`
+            ? `${formatDisplayDate(startDate)} - Select end date`
             : 'Select trip dates';
 
     const parsedBudget = parseFloat(budget);
-    const canSubmit = title.trim().length > 0 && Number.isFinite(parsedBudget) && parsedBudget > 0 && !!startDate && !!endDate && !isSubmitting;
+    const canSubmit = title.trim().length > 0 && Number.isFinite(parsedBudget) && parsedBudget > 0 && !!startDate && !!endDate && !isSubmitting && !isPickingImage;
 
     const handlePickImage = async () => {
-        if (isSubmitting) {
+        if (isSubmitting || isPickingImage) {
             return;
         }
 
@@ -136,8 +112,24 @@ export default function CreateTripScreen() {
             aspect: [16, 9],
         });
 
-        if (!result.canceled && result.assets[0]) {
-            setImageUri(result.assets[0].uri);
+        if (result.canceled || !result.assets[0]) {
+            return;
+        }
+
+        // The picker returns a cache path the OS may purge, so keep our own copy.
+        const asset = result.assets[0];
+        setIsPickingImage(true);
+        try {
+            const storedUri = await copyIntoAppStorage(
+                asset.uri,
+                TRIP_IMAGE_DIRECTORY_NAME,
+                asset.fileName || `cover-${Date.now()}.jpg`
+            );
+            setImageUri(storedUri);
+        } catch {
+            Alert.alert('Unable to use image', 'The cover image could not be saved. Please try another image.');
+        } finally {
+            setIsPickingImage(false);
         }
     };
 
@@ -160,7 +152,7 @@ export default function CreateTripScreen() {
     };
 
     const handleSaveTrip = () => {
-        if (isSubmitting) {
+        if (isSavingRef.current) {
             return;
         }
 
@@ -189,31 +181,39 @@ export default function CreateTripScreen() {
 
         const payload = {
             title: trimmedTitle,
-            startDate: toIsoDate(startDate),
-            endDate: toIsoDate(endDate),
+            startDate,
+            endDate,
             budget: parsedBudget,
             image: imageUri,
         };
 
+        isSavingRef.current = true;
         setIsSubmitting(true);
 
-        try {
-            if (isEditing && existingTrip) {
-                updateTrip(existingTrip.id, payload);
-            } else {
-                addTrip(payload);
-            }
+        const saved = isEditing && existingTrip
+            ? updateTrip(existingTrip.id, payload)
+            : addTrip(payload) !== null;
 
-            router.back();
-        } finally {
+        if (!saved) {
+            isSavingRef.current = false;
             setIsSubmitting(false);
+            Alert.alert('Trip not saved', 'Please check the trip name, dates and budget, then try again.');
+            return;
         }
+
+        router.back();
     };
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
             <View style={styles.header}>
-                <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} disabled={isSubmitting}>
+                <TouchableOpacity
+                    style={styles.backBtn}
+                    onPress={() => router.back()}
+                    disabled={isSubmitting}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
+                >
                     <ArrowLeft color={theme.text} size={24} />
                 </TouchableOpacity>
                 <Text style={[styles.headerTitle, { color: theme.text }]}>{isEditing ? 'Edit Trip' : 'Create New Trip'}</Text>
@@ -222,10 +222,17 @@ export default function CreateTripScreen() {
 
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}>
                 <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                    <TouchableOpacity style={[styles.imageBox, !imageUri && { backgroundColor: theme.primaryLight }]} onPress={handlePickImage} activeOpacity={0.9} disabled={isSubmitting}>
+                    <TouchableOpacity
+                        style={[styles.imageBox, !imageUri && { backgroundColor: theme.primaryLight }]}
+                        onPress={handlePickImage}
+                        activeOpacity={0.9}
+                        disabled={isSubmitting || isPickingImage}
+                        accessibilityRole="button"
+                        accessibilityLabel={imageUri ? 'Change cover image' : 'Add cover image'}
+                    >
                         {imageUri ? (
                             <>
-                                <Image source={{ uri: imageUri }} style={styles.coverImage} />
+                                <Image source={{ uri: resolveStoredFileUri(imageUri) }} style={styles.coverImage} />
                                 <View style={styles.imageOverlay} />
                             </>
                         ) : null}
@@ -255,9 +262,8 @@ export default function CreateTripScreen() {
                         <View style={styles.budgetSection}>
                             <View style={styles.budgetLabelRow}>
                                 <Text style={[styles.label, { color: theme.text }]}>Total Budget</Text>
-                                <TouchableOpacity onPress={() => router.push('/profile')}>
-                                    <Text style={[styles.settingsLink, { color: theme.primary }]}>Currency: {currency}</Text>
-                                </TouchableOpacity>
+                                {/* Not a link: pushing /profile from this modal stacked a second tab navigator on top of the half-filled form. */}
+                                <Text style={[styles.settingsLink, { color: theme.textMuted }]}>Currency: {currency}</Text>
                             </View>
                             <View style={[styles.budgetInputContainer, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                                 <Text style={[styles.currency, { color: theme.text }]}>{currencySymbol}</Text>

@@ -9,6 +9,14 @@
     "userInterfaceStyle": "automatic",
     "description": "Track your travel expenses, manage budgets, and export reports — all offline.",
     "newArchEnabled": true,
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/62e13ebb-006d-483a-a18c-526bb1bf4819",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.triptrack.app"
@@ -41,7 +49,9 @@
             "backgroundColor": "#151718"
           }
         }
-      ]
+      ],
+      "expo-font",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

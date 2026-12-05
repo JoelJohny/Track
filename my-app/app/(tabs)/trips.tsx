@@ -9,6 +9,7 @@ import { useColorScheme } from '../../hooks/use-color-scheme';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { formatCurrencyValue } from '../../utils/currency';
+import { formatDisplayDate } from '../../utils/date';
 
 export default function TripsTab() {
     const colorScheme = useColorScheme() ?? 'light';
@@ -55,7 +56,13 @@ export default function TripsTab() {
                         const remaining = trip.budget - spent;
 
                         return (
-                            <TouchableOpacity key={trip.id} onPress={() => router.push(`/trip/${trip.id}`)} activeOpacity={0.85}>
+                            <TouchableOpacity
+                                key={trip.id}
+                                onPress={() => router.push(`/trip/${trip.id}`)}
+                                activeOpacity={0.85}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Open ${trip.title}`}
+                            >
                                 <Card style={styles.tripCard}>
                                     <View style={styles.tripHeaderRow}>
                                         <Text style={[styles.tripTitle, { color: theme.text }]} numberOfLines={1}>
@@ -65,7 +72,7 @@ export default function TripsTab() {
                                     </View>
 
                                     <Text style={[styles.tripDates, { color: theme.textMuted }]}>
-                                        {new Date(trip.startDate).toLocaleDateString()} - {new Date(trip.endDate).toLocaleDateString()}
+                                        {formatDisplayDate(trip.startDate)} - {formatDisplayDate(trip.endDate)}
                                     </Text>
 
                                     <View style={styles.tripStatsRow}>

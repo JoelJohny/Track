@@ -5,9 +5,11 @@ import { PieChart } from 'lucide-react-native';
 
 import { Colors, Sizing } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
+import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { formatCurrencyValue } from '../../utils/currency';
+import { differenceInDays } from '../../utils/date';
 
 export default function StatsTab() {
     const colorScheme = useColorScheme() ?? 'light';
@@ -17,6 +19,7 @@ export default function StatsTab() {
     const expenses = useTripStore((state) => state.expenses);
     const categories = useTripStore((state) => state.categories);
     const currency = useTripStore((state) => state.currency);
+    const today = useTodayKey();
 
     const formatCurrency = (amount: number) => {
         return formatCurrencyValue(amount, currency);
@@ -25,28 +28,39 @@ export default function StatsTab() {
     const stats = useMemo(() => {
         const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
         const totalBudget = trips.reduce((sum, trip) => sum + trip.budget, 0);
-        const totalDays = trips.reduce((sum, trip) => {
-            const start = new Date(trip.startDate).getTime();
-            const end = new Date(trip.endDate).getTime();
-            const days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
-            return sum + (days > 0 ? days : 1);
-        }, 0);
-        const averageExpense = totalDays > 0 ? totalSpent / totalDays : 0;
 
-        const categoryBreakdown = categories
-            .map((category) => {
-                const amount = expenses
+        // Only trips that have started count, and only their elapsed days: an
+        // upcoming 30-day trip used to divide the average by 30 days of nothing.
+        const startedTrips = trips.filter((trip) => trip.startDate <= today);
+        const startedTripIds = new Set(startedTrips.map((trip) => trip.id));
+        const elapsedDays = startedTrips.reduce((sum, trip) => {
+            const lastCountedDay = trip.endDate < today ? trip.endDate : today;
+            return sum + differenceInDays(lastCountedDay, trip.startDate) + 1;
+        }, 0);
+        const startedTripSpent = expenses
+            .filter((expense) => startedTripIds.has(expense.tripId))
+            .reduce((sum, expense) => sum + expense.amount, 0);
+        const averageExpense = elapsedDays > 0 ? startedTripSpent / elapsedDays : 0;
+
+        const categoryTotals = categories
+            .map((category) => ({
+                id: category.id,
+                name: category.name,
+                color: category.color,
+                amount: expenses
                     .filter((expense) => expense.categoryId === category.id)
-                    .reduce((sum, expense) => sum + expense.amount, 0);
-                return {
-                    id: category.id,
-                    name: category.name,
-                    color: category.color,
-                    amount,
-                    progress: totalSpent > 0 ? amount / totalSpent : 0,
-                };
-            })
-            .filter((entry) => entry.amount > 0)
+                    .reduce((sum, expense) => sum + expense.amount, 0),
+            }))
+            .filter((entry) => entry.amount > 0);
+
+        // Shares of positive category spending, so the bars add up to 100% even
+        // when refunds pull the net total below the sum of the categories.
+        const grossCategorySpend = categoryTotals.reduce((sum, entry) => sum + entry.amount, 0);
+        const categoryBreakdown = categoryTotals
+            .map((entry) => ({
+                ...entry,
+                progress: grossCategorySpend > 0 ? entry.amount / grossCategorySpend : 0,
+            }))
             .sort((a, b) => b.amount - a.amount);
 
         return {
@@ -55,7 +69,7 @@ export default function StatsTab() {
             averageExpense,
             categoryBreakdown,
         };
-    }, [categories, expenses, trips]);
+    }, [categories, expenses, trips, today]);
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>

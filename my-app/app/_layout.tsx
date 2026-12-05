@@ -1,53 +1,94 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Alert } from 'react-native';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
-import { useColorScheme, ThemeProvider as CustomThemeProvider } from '../hooks/use-color-scheme';
+import { useUpdateRestartPrompt } from '../hooks/use-app-updates';
+import { useColorScheme, useThemeContext, ThemeProvider as CustomThemeProvider } from '../hooks/use-color-scheme';
+import { useTripStore } from '../store/useTripStore';
+import { collectStoredFileUris, deleteUnreferencedFiles } from '../utils/files';
+import { installWebAlert } from '../utils/webAlert';
 
 export const unstable_settings = {
   anchor: '(tabs)',
 };
 
+SplashScreen.preventAutoHideAsync().catch(() => {
+  // Already hidden (e.g. fast refresh); nothing to do.
+});
+installWebAlert();
+
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
+  const { isLoaded: isThemeLoaded } = useThemeContext();
+  const hydrationStatus = useTripStore((state) => state._hydrationStatus);
+  const isReady = isThemeLoaded && hydrationStatus !== 'pending';
+  useUpdateRestartPrompt();
+
+  useEffect(() => {
+    if (isReady) {
+      SplashScreen.hideAsync().catch(() => undefined);
+    }
+  }, [isReady]);
+
+  useEffect(() => {
+    if (hydrationStatus === 'failed') {
+      Alert.alert(
+        'Could not load your trips',
+        'Your saved data could not be read. To protect it, nothing you change will be saved until the app is restarted.'
+      );
+      return;
+    }
+
+    if (hydrationStatus === 'ready') {
+      // Runs once per launch, before any screen has picked new files.
+      const { trips, expenses } = useTripStore.getState();
+      deleteUnreferencedFiles(collectStoredFileUris({ trips, expenses })).catch(() => undefined);
+    }
+  }, [hydrationStatus]);
+
+  if (!isReady) {
+    return null;
+  }
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen 
-          name="create-trip" 
-          options={{ 
+        <Stack.Screen
+          name="create-trip"
+          options={{
             presentation: 'fullScreenModal',
             animation: 'slide_from_bottom'
-          }} 
+          }}
         />
-        <Stack.Screen 
-          name="trip/[id]" 
+        <Stack.Screen
+          name="trip/[id]"
           options={{
             animation: 'fade',
           }}
         />
-        <Stack.Screen 
-          name="add-expense" 
-          options={{ 
+        <Stack.Screen
+          name="add-expense"
+          options={{
             presentation: 'modal',
             animation: 'slide_from_bottom'
-          }} 
+          }}
         />
-        <Stack.Screen 
-          name="select-category" 
-          options={{ 
+        <Stack.Screen
+          name="select-category"
+          options={{
             presentation: 'modal',
-          }} 
+          }}
         />
-        <Stack.Screen 
-          name="add-category" 
-          options={{ 
+        <Stack.Screen
+          name="add-category"
+          options={{
             presentation: 'modal',
-          }} 
+          }}
         />
       </Stack>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />

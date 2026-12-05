@@ -1,11 +1,14 @@
 import { DEFAULT_CURRENCY, normalizeCurrency } from './currency';
+import { CSV_BOM, escapeCsvField, restoreSpreadsheetFormula, stripBom } from './csv';
+import { toDateKey } from './date';
+import { generateId } from '../store/utils';
 import type {
     Category,
     DataTransferPayload,
     Expense,
     ExpenseAttachment,
     Trip,
-} from '../store/useTripStore';
+} from '../store/types';
 
 export type DataTransferFormat = 'json' | 'csv';
 
@@ -41,7 +44,7 @@ const DEFAULT_CSV_CATEGORY_COLOR = '#3B82F6';
 
 const isValidHexColor = (value: string) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);
 
-const toIsoDate = (value: string) => {
+const toIsoTimestamp = (value: string) => {
     if (!value) {
         return null;
     }
@@ -76,20 +79,11 @@ const normalizeCurrencyCode = (value: string) => {
     return normalized;
 };
 
-const escapeCsvValue = (value: unknown) => {
-    if (value === undefined || value === null) {
-        return '';
-    }
+const serializeCsvRow = (values: unknown[]) => values.map(escapeCsvField).join(',');
 
-    const raw = String(value);
-    if (!/[",\n\r]/.test(raw)) {
-        return raw;
-    }
-
-    return `"${raw.replace(/"/g, '""')}"`;
-};
-
-const serializeCsvRow = (values: unknown[]) => values.map(escapeCsvValue).join(',');
+// A CSV only counts as a TripTrack export if it has a trip title column, so a
+// random text file can't be read as an empty "backup".
+const TRIP_TITLE_HEADERS = ['tripTitle', 'trip_title'];
 
 const parseCsvMatrix = (input: string) => {
     const rows: string[][] = [];
@@ -150,7 +144,7 @@ const parseCsvMatrix = (input: string) => {
 };
 
 const parseCsvRecords = (content: string): CsvRecord[] => {
-    const matrix = parseCsvMatrix(content);
+    const matrix = parseCsvMatrix(stripBom(content));
     if (matrix.length === 0) {
         throw new Error('CSV file is empty.');
     }
@@ -158,6 +152,10 @@ const parseCsvRecords = (content: string): CsvRecord[] => {
     const headers = matrix[0].map((value) => value.trim());
     if (headers.length === 0 || headers.every((value) => !value)) {
         throw new Error('CSV header row is missing.');
+    }
+
+    if (!headers.some((header) => TRIP_TITLE_HEADERS.includes(header))) {
+        throw new Error('This CSV is not a TripTrack export.');
     }
 
     return matrix
@@ -170,7 +168,7 @@ const parseCsvRecords = (content: string): CsvRecord[] => {
 
             const record: CsvRecord = {};
             headers.forEach((header, index) => {
-                record[header] = (paddedRow[index] || '').trim();
+                record[header] = restoreSpreadsheetFormula((paddedRow[index] || '').trim());
             });
 
             return record;
@@ -327,12 +325,12 @@ export const serializeTransferPayloadToCsv = (payload: DataTransferPayload) => {
         });
     });
 
-    return lines.join('\n');
+    return CSV_BOM + lines.join('\n');
 };
 
 export const parseTransferPayloadFromJson = (content: string): unknown => {
     try {
-        return JSON.parse(content);
+        return JSON.parse(stripBom(content));
     } catch {
         throw new Error('Invalid JSON file.');
     }
@@ -353,25 +351,28 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
     let inferredCurrency: string | null = null;
     let fallbackCategoryId: string | null = null;
 
-    records.forEach((record, rowIndex) => {
+    records.forEach((record) => {
         if (!inferredCurrency) {
             inferredCurrency = normalizeCurrencyCode(
                 getRecordValue(record, ['baseCurrency', 'currency', 'base_currency'])
             );
         }
 
-        const tripTitle = getRecordValue(record, ['tripTitle', 'trip_title']);
-        const tripStartDate = toIsoDate(getRecordValue(record, ['tripStartDate', 'trip_start_date']));
-        const tripEndDate = toIsoDate(getRecordValue(record, ['tripEndDate', 'trip_end_date']));
+        const tripTitle = getRecordValue(record, TRIP_TITLE_HEADERS);
+        const tripStartDate = toDateKey(getRecordValue(record, ['tripStartDate', 'trip_start_date']));
+        const tripEndDate = toDateKey(getRecordValue(record, ['tripEndDate', 'trip_end_date']));
         const tripBudget = toFiniteNumber(getRecordValue(record, ['tripBudget', 'trip_budget']));
         const tripCreatedAt =
-            toIsoDate(getRecordValue(record, ['tripCreatedAt', 'trip_created_at'])) || new Date().toISOString();
+            toIsoTimestamp(getRecordValue(record, ['tripCreatedAt', 'trip_created_at'])) || new Date().toISOString();
 
         let resolvedTripId = getRecordValue(record, ['tripId', 'trip_id']);
 
+        // Files without id columns get fresh random ids. Ids derived from the row
+        // number would repeat in every such file, so a second file's trip would
+        // be merged into the first file's trip.
         if (tripTitle && tripStartDate && tripEndDate && tripBudget !== null && tripBudget > 0) {
             const tripMergeKey = `${tripTitle.toLowerCase()}|${tripStartDate}|${tripEndDate}|${tripBudget.toFixed(2)}`;
-            resolvedTripId = resolvedTripId || tripKeyToId.get(tripMergeKey) || `trip-import-${rowIndex + 1}`;
+            resolvedTripId = resolvedTripId || tripKeyToId.get(tripMergeKey) || `trip-${generateId()}`;
 
             if (!tripsById.has(resolvedTripId)) {
                 tripsById.set(resolvedTripId, {
@@ -399,7 +400,7 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
             resolvedCategoryId =
                 resolvedCategoryId
                 || categoryNameToId.get(categoryNameKey)
-                || `cat-import-${rowIndex + 1}`;
+                || `cat-${generateId()}`;
 
             if (!categoriesById.has(resolvedCategoryId)) {
                 categoriesById.set(resolvedCategoryId, {
@@ -414,7 +415,7 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
         }
 
         const expenseAmount = toFiniteNumber(getRecordValue(record, ['expenseAmount', 'expense_amount']));
-        const expenseDate = toIsoDate(getRecordValue(record, ['expenseDate', 'expense_date']));
+        const expenseDate = toDateKey(getRecordValue(record, ['expenseDate', 'expense_date']));
 
         if (!resolvedTripId || expenseAmount === null || expenseAmount === 0 || !expenseDate) {
             return;
@@ -435,7 +436,7 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
             resolvedCategoryId = fallbackCategoryId;
         }
 
-        const expenseId = getRecordValue(record, ['expenseId', 'expense_id']) || `exp-import-${rowIndex + 1}`;
+        const expenseId = getRecordValue(record, ['expenseId', 'expense_id']) || `exp-${generateId()}`;
         if (expensesById.has(expenseId)) {
             return;
         }
@@ -479,7 +480,7 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
 
     return {
         app: 'triptrack',
-        formatVersion: 2,
+        formatVersion: 3,
         exportedAt: new Date().toISOString(),
         trips: Array.from(tripsById.values()),
         expenses: Array.from(expensesById.values()),
@@ -541,3 +542,9 @@ export const getTransferFileExtension = (format: DataTransferFormat) => {
 export const getTransferMimeType = (format: DataTransferFormat) => {
     return format === 'csv' ? 'text/csv' : 'application/json';
 };
+
+// The CSV layout has no columns for trip members, payers, split shares,
+// settlements, templates or cover images, so it works as a spreadsheet export and
+// an additive import, but must never be used to replace the app's data.
+export const CSV_IMPORT_LIMITATION =
+    'CSV files do not include group members, splits, settlements, templates or cover images.';

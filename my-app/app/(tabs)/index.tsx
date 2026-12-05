@@ -6,33 +6,26 @@ import { router } from 'expo-router';
 
 import { Colors, Sizing, Border, Shadows } from '../../constants/theme';
 import { useColorScheme, useThemeContext } from '../../hooks/use-color-scheme';
+import { useFloatingTabBar } from '../../hooks/use-floating-tab-bar';
+import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { formatCurrencyValue } from '../../utils/currency';
+import { formatDisplayDate } from '../../utils/date';
+import { resolveStoredFileUri } from '../../utils/files';
 
 type TripTab = 'Active' | 'Upcoming' | 'Past';
 
 const TAB_OPTIONS: TripTab[] = ['Active', 'Upcoming', 'Past'];
+const FALLBACK_COVER = 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b';
 
-const getTripStatus = (trip: { startDate: string; endDate: string }, now: Date): TripTab => {
-  const startDate = new Date(trip.startDate);
-  const endDate = new Date(trip.endDate);
-
-  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-    return 'Active';
-  }
-
-  startDate.setHours(0, 0, 0, 0);
-  endDate.setHours(23, 59, 59, 999);
-
-  const start = startDate.getTime();
-  const end = endDate.getTime();
-
-  if (now.getTime() < start) {
+// Date keys compare as strings, and the end day is inclusive.
+const getTripStatus = (trip: { startDate: string; endDate: string }, today: string): TripTab => {
+  if (today < trip.startDate) {
     return 'Upcoming';
   }
 
-  if (now.getTime() > end) {
+  if (today > trip.endDate) {
     return 'Past';
   }
 
@@ -49,13 +42,14 @@ export default function TripsDashboard() {
   const trips = useTripStore((state) => state.trips);
   const expenses = useTripStore((state) => state.expenses);
   const currency = useTripStore((state) => state.currency);
+  const today = useTodayKey();
+  const { clearance: fabBottom } = useFloatingTabBar();
 
   const toggleTheme = () => {
     setTheme(manualTheme === 'light' ? 'dark' : 'light');
   };
 
   const tripsByTab = useMemo(() => {
-    const now = new Date();
     const buckets: Record<TripTab, typeof trips> = {
       Active: [],
       Upcoming: [],
@@ -63,16 +57,16 @@ export default function TripsDashboard() {
     };
 
     trips.forEach((trip) => {
-      const status = getTripStatus(trip, now);
+      const status = getTripStatus(trip, today);
       buckets[status].push(trip);
     });
 
-    buckets.Active.sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
-    buckets.Upcoming.sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
-    buckets.Past.sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime());
+    buckets.Active.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    buckets.Upcoming.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    buckets.Past.sort((a, b) => b.endDate.localeCompare(a.endDate));
 
     return buckets;
-  }, [trips]);
+  }, [trips, today]);
 
   const spentByTripId = useMemo(() => {
     const totals: Record<string, number> = {};
@@ -88,6 +82,11 @@ export default function TripsDashboard() {
   const featuredTrip = visibleTrips[0];
   const otherTrips = visibleTrips.slice(1);
   const featuredTripSpent = featuredTrip ? spentByTripId[featuredTrip.id] || 0 : 0;
+  const otherTabsWithTrips = TAB_OPTIONS.filter((tab) => tab !== activeTab && tripsByTab[tab].length > 0);
+  const otherTripCount = otherTabsWithTrips.reduce((sum, tab) => sum + tripsByTab[tab].length, 0);
+  const otherTripsSummary = otherTabsWithTrips
+    .map((tab) => `${tripsByTab[tab].length} ${tab.toLowerCase()}`)
+    .join(' and ');
 
   const formatCurrency = (amount: number) => {
     return formatCurrencyValue(amount, currency);
@@ -104,12 +103,12 @@ export default function TripsDashboard() {
           <Text style={[styles.headerTitle, { color: theme.text }]}>TripTrack</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Sizing.md }}>
-          <TouchableOpacity onPress={toggleTheme}>
+          <TouchableOpacity
+            onPress={toggleTheme}
+            accessibilityRole="button"
+            accessibilityLabel={manualTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
             {manualTheme === 'dark' ? <Sun color={theme.icon} size={28} /> : <Moon color={theme.icon} size={28} />}
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.notificationBtn}>
-            <View style={[styles.notificationDot, { backgroundColor: theme.danger, borderColor: theme.surface }]} />
-            <CalendarDays size={24} color={theme.icon} />
           </TouchableOpacity>
         </View>
       </View>
@@ -127,6 +126,9 @@ export default function TripsDashboard() {
                   isActive && { backgroundColor: theme.primary, ...Shadows.sm },
                 ]}
                 onPress={() => setActiveTab(tab)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={`${tab} trips, ${tripsByTab[tab].length}`}
               >
                 <Text
                   style={[
@@ -151,7 +153,7 @@ export default function TripsDashboard() {
             >
               <Card padding="none" style={styles.featuredCard}>
                 <Image
-                  source={{ uri: featuredTrip.image || 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b' }}
+                  source={{ uri: featuredTrip.image ? resolveStoredFileUri(featuredTrip.image) : FALLBACK_COVER }}
                   style={styles.featuredImage}
                   resizeMode="cover"
                 />
@@ -166,7 +168,7 @@ export default function TripsDashboard() {
                   <View style={styles.featuredBottom}>
                     <View>
                       <Text style={styles.featuredDates}>
-                        {new Date(featuredTrip.startDate).toLocaleDateString()} - {new Date(featuredTrip.endDate).toLocaleDateString()}
+                        {formatDisplayDate(featuredTrip.startDate)} - {formatDisplayDate(featuredTrip.endDate)}
                       </Text>
                       <Text style={styles.featuredTitle}>{featuredTrip.title}</Text>
                       <Text style={styles.featuredBudget}>{formatCurrency(featuredTrip.budget)}</Text>
@@ -197,8 +199,21 @@ export default function TripsDashboard() {
         ) : (
           <View style={styles.emptyState}>
             <Card>
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips yet</Text>
-              <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Tap the plus button below to create your first trip!</Text>
+              {trips.length === 0 ? (
+                <>
+                  <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips yet</Text>
+                  <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Tap the plus button below to create your first trip!</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.emptyTitle, { color: theme.text }]}>No {activeTab.toLowerCase()} trips</Text>
+                  <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
+                    {otherTripCount > 0
+                      ? `You have ${otherTripsSummary} trip${otherTripCount === 1 ? '' : 's'}.`
+                      : 'Tap the plus button below to plan a new trip.'}
+                  </Text>
+                </>
+              )}
             </Card>
           </View>
         )}
@@ -214,13 +229,13 @@ export default function TripsDashboard() {
               <TouchableOpacity key={trip.id} onPress={() => router.push(`/trip/${trip.id}`)}>
                 <Card padding="md" style={styles.upcomingCard}>
                   <Image
-                    source={{ uri: trip.image || 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b' }}
+                    source={{ uri: trip.image ? resolveStoredFileUri(trip.image) : FALLBACK_COVER }}
                     style={styles.upcomingImage}
                   />
                   <View style={styles.upcomingInfo}>
                     <Text style={[styles.upcomingTitle, { color: theme.text }]}>{trip.title}</Text>
                     <Text style={[styles.upcomingDates, { color: theme.textMuted }]}>
-                      {new Date(trip.startDate).toLocaleDateString()}
+                      {formatDisplayDate(trip.startDate)}
                     </Text>
                   </View>
                   <View style={[styles.iconButton, { backgroundColor: theme.primary }]}>
@@ -238,8 +253,10 @@ export default function TripsDashboard() {
 
       {/* FAB - Creates a new trip */}
       <TouchableOpacity
-        style={[styles.fab, { backgroundColor: theme.primary, ...Shadows.lg }]}
+        style={[styles.fab, { backgroundColor: theme.primary, bottom: fabBottom, ...Shadows.lg }]}
         onPress={() => router.push('/create-trip')}
+        accessibilityRole="button"
+        accessibilityLabel="Create trip"
       >
         <Plus size={32} color="#fff" />
       </TouchableOpacity>
@@ -273,20 +290,6 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: '700',
-  },
-  notificationBtn: {
-    position: 'relative',
-    padding: 4,
-  },
-  notificationDot: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    zIndex: 1,
-    borderWidth: 1,
   },
   scrollContent: {
     paddingHorizontal: Sizing.lg,
@@ -430,7 +433,6 @@ const styles = StyleSheet.create({
   },
   fab: {
     position: 'absolute',
-    bottom: 110, // above the tab bar
     right: Sizing.lg,
     width: 64,
     height: 64,

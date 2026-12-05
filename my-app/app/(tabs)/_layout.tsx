@@ -5,10 +5,12 @@ import { Home, FileText, PieChart, User } from 'lucide-react-native';
 
 import { Colors, Shadows } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
+import { useFloatingTabBar } from '../../hooks/use-floating-tab-bar';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
+  const { bottom: tabBarBottom } = useFloatingTabBar();
 
   return (
     <Tabs
@@ -21,6 +23,7 @@ export default function TabLayout() {
           {
             backgroundColor: theme.surface,
             borderTopColor: theme.border,
+            bottom: tabBarBottom,
           }
         ],
         tabBarItemStyle: styles.tabBarItem,
@@ -75,7 +78,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 0,
     ...Shadows.lg,
     borderRadius: 36,
-    bottom: Platform.OS === 'ios' ? 24 : 16,
     left: 20,
     right: 20,
     position: 'absolute', // Floating transparent look

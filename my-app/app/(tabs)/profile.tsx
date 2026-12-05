@@ -1,28 +1,93 @@
-import React from 'react';
-import { Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, Download, Globe, Palette, Smartphone, Moon, Sun, Upload } from 'lucide-react-native';
+import { Check, Download, Globe, Palette, RefreshCw, Smartphone, Moon, Sun, Upload } from 'lucide-react-native';
+import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
+import * as Updates from 'expo-updates';
 
 import { Colors, Sizing, Border } from '../../constants/theme';
+import { areUpdatesSupported, checkAndFetchUpdate, promptToRestartForUpdate } from '../../hooks/use-app-updates';
 import { useColorScheme, useThemeContext } from '../../hooks/use-color-scheme';
 import { useTripStore } from '../../store/useTripStore';
+import { previewImportPayload } from '../../store/migration';
 import { Card } from '../../components/Card';
 import { CURRENCY_OPTIONS } from '../../utils/currency';
 import {
+    CSV_IMPORT_LIMITATION,
+    DataTransferFormat,
     getTransferFileExtension,
     getTransferMimeType,
     parseTransferPayloadFromFile,
     serializeTransferPayload,
+    serializeTransferPayloadToJson,
 } from '../../utils/dataTransfer';
-import type { DataImportMode } from '../../store/useTripStore';
+import { collectStoredFileUris, countMissingLocalFiles } from '../../utils/files';
+import type { DataImportMode, DataImportResult, DataImportSummary } from '../../store/types';
 
 const EXPORT_FILE_PREFIX = 'travel_tracker_export';
+const SAFETY_BACKUP_PREFIX = 'before-replace_';
+const SAFETY_BACKUPS_TO_KEEP = 5;
 
 const buildTimestampSuffix = () => {
     return new Date().toISOString().replace(/[:.]/g, '-');
+};
+
+const plural = (count: number, noun: string, pluralNoun = `${noun}s`) => {
+    return `${count} ${count === 1 ? noun : pluralNoun}`;
+};
+
+const askConfirmation = (title: string, message: string, confirmText: string, destructive = false) => {
+    return new Promise<boolean>((resolve) => {
+        Alert.alert(title, message, [
+            { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+            { text: confirmText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+};
+
+const describeSummary = (summary: DataImportSummary) => {
+    return `${plural(summary.trips, 'trip')}, ${plural(summary.expenses, 'expense')}, ${plural(summary.settlements, 'settlement')} and ${plural(summary.expenseTemplates, 'template')}`;
+};
+
+const describeResult = (result: DataImportResult) => {
+    const parts = [
+        plural(result.importedTrips, 'trip'),
+        plural(result.importedExpenses, 'expense'),
+        plural(result.importedMembers, 'member'),
+        plural(result.importedSettlements, 'settlement'),
+        plural(result.importedCategories, 'category', 'categories'),
+        plural(result.importedExpenseTemplates, 'template'),
+    ];
+
+    return parts.join(', ');
+};
+
+// Written before a Replace import so the user's previous data can be recovered.
+const saveSafetyBackup = async (content: string) => {
+    if (!FileSystem.documentDirectory) {
+        throw new Error('Local storage is not available.');
+    }
+
+    const directoryUri = `${FileSystem.documentDirectory}backups/`;
+    const info = await FileSystem.getInfoAsync(directoryUri);
+    if (!info.exists) {
+        await FileSystem.makeDirectoryAsync(directoryUri, { intermediates: true });
+    }
+
+    const backupUri = `${directoryUri}${SAFETY_BACKUP_PREFIX}${buildTimestampSuffix()}.json`;
+    await FileSystem.writeAsStringAsync(backupUri, content, { encoding: FileSystem.EncodingType.UTF8 });
+
+    const existing = (await FileSystem.readDirectoryAsync(directoryUri))
+        .filter((name) => name.startsWith(SAFETY_BACKUP_PREFIX))
+        .sort();
+    for (const name of existing.slice(0, -SAFETY_BACKUPS_TO_KEEP)) {
+        await FileSystem.deleteAsync(`${directoryUri}${name}`, { idempotent: true }).catch(() => undefined);
+    }
+
+    return backupUri;
 };
 
 const THEME_OPTIONS = [
@@ -52,31 +117,99 @@ export default function ProfileTab() {
     const { mode: themeMode, setTheme } = useThemeContext();
 
     const currency = useTripStore((state) => state.currency);
+    const tripCount = useTripStore((state) => state.trips.length);
     const setCurrency = useTripStore((state) => state.setCurrency);
     const buildDataTransferPayload = useTripStore((state) => state.buildDataTransferPayload);
     const importDataTransferPayload = useTripStore((state) => state.importDataTransferPayload);
+    const { currentlyRunning, isUpdatePending } = Updates.useUpdates();
+    const [isCheckingForUpdate, setIsCheckingForUpdate] = useState(false);
 
-    const promptImportMode = () => {
+    const appVersion = Constants.expoConfig?.version || 'unknown';
+    const updateStatusText = !areUpdatesSupported
+        ? 'Updates are off in development and on the web.'
+        : currentlyRunning.isEmbeddedLaunch
+            ? 'Running the version built into this install.'
+            : `Running an update from ${currentlyRunning.createdAt ? currentlyRunning.createdAt.toLocaleString() : 'an unknown date'}.`;
+    const updateDetailText = areUpdatesSupported
+        ? `Channel ${currentlyRunning.channel || 'none'} · runtime ${currentlyRunning.runtimeVersion || 'unknown'}`
+        : null;
+
+    const handleCheckForUpdates = async () => {
+        if (isUpdatePending) {
+            promptToRestartForUpdate();
+            return;
+        }
+
+        setIsCheckingForUpdate(true);
+        const outcome = await checkAndFetchUpdate();
+        setIsCheckingForUpdate(false);
+
+        switch (outcome) {
+            case 'ready':
+                promptToRestartForUpdate();
+                break;
+            case 'up-to-date':
+                Alert.alert('Up to date', 'You already have the latest version.');
+                break;
+            case 'unsupported':
+                Alert.alert('Updates unavailable', 'Over-the-air updates only work in an installed build, not in development or on the web.');
+                break;
+            case 'failed':
+            default:
+                Alert.alert('Could not check for updates', 'Check your internet connection and try again.');
+                break;
+        }
+    };
+
+    const handleCurrencyChange = (nextCurrency: string) => {
+        if (nextCurrency === currency) {
+            return;
+        }
+
+        if (tripCount === 0) {
+            setCurrency(nextCurrency);
+            return;
+        }
+
+        // There are no exchange rates offline, so stored amounts can't be converted.
+        Alert.alert(
+            `Switch to ${nextCurrency}?`,
+            `Existing budgets and expenses are not converted. A ${currency} 100 expense will show as ${nextCurrency} 100.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Switch', onPress: () => setCurrency(nextCurrency) },
+            ]
+        );
+    };
+
+    const promptImportMode = (format: DataTransferFormat, summary: DataImportSummary) => {
         return new Promise<DataImportMode | null>((resolve) => {
+            const contents = `This file has ${describeSummary(summary)}.`;
+
+            // CSV can't carry group data, so replacing with it would erase members,
+            // splits and settlements. Only adding from it is safe.
+            if (format === 'csv' || summary.trips === 0) {
+                Alert.alert(
+                    'Import data',
+                    `${contents}\n\nIts records will be added to your existing data.${format === 'csv' ? ` ${CSV_IMPORT_LIMITATION}` : ''}`,
+                    [
+                        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+                        { text: 'Add to my data', onPress: () => resolve('merge') },
+                    ],
+                    { cancelable: true, onDismiss: () => resolve(null) }
+                );
+                return;
+            }
+
             Alert.alert(
-                'Import mode',
-                'Choose how to apply imported data.',
+                'Import data',
+                `${contents}\n\nMerge adds its records to your data. Replace deletes your current data and restores this file.`,
                 [
-                    {
-                        text: 'Cancel',
-                        style: 'cancel',
-                        onPress: () => resolve(null),
-                    },
-                    {
-                        text: 'Merge',
-                        onPress: () => resolve('merge'),
-                    },
-                    {
-                        text: 'Replace',
-                        style: 'destructive',
-                        onPress: () => resolve('replace'),
-                    },
-                ]
+                    { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+                    { text: 'Merge', onPress: () => resolve('merge') },
+                    { text: 'Replace', style: 'destructive', onPress: () => resolve('replace') },
+                ],
+                { cancelable: true, onDismiss: () => resolve(null) }
             );
         });
     };
@@ -110,20 +243,20 @@ export default function ProfileTab() {
     const handleExport = () => {
         Alert.alert(
             'Export data',
-            'Choose a format for backup or spreadsheet analysis.',
+            `JSON is a complete backup you can restore later. CSV is for spreadsheets: ${CSV_IMPORT_LIMITATION.charAt(0).toLowerCase()}${CSV_IMPORT_LIMITATION.slice(1)}`,
             [
                 {
                     text: 'Cancel',
                     style: 'cancel',
                 },
                 {
-                    text: 'Export JSON',
+                    text: 'JSON backup',
                     onPress: () => {
                         void runExport('json');
                     },
                 },
                 {
-                    text: 'Export CSV',
+                    text: 'CSV spreadsheet',
                     onPress: () => {
                         void runExport('csv');
                     },
@@ -134,8 +267,10 @@ export default function ProfileTab() {
 
     const handleImport = async () => {
         try {
+            // Accept any file and validate the contents instead: providers label
+            // CSV/JSON with many MIME types, and a narrow filter greys out real backups.
             const selection = await DocumentPicker.getDocumentAsync({
-                type: ['application/json', 'text/csv', 'text/plain'],
+                type: '*/*',
                 copyToCacheDirectory: true,
                 multiple: false,
             });
@@ -149,11 +284,58 @@ export default function ProfileTab() {
             const fileContent = await FileSystem.readAsStringAsync(pickedAsset.uri, {
                 encoding: FileSystem.EncodingType.UTF8,
             });
-            const parsedFile = parseTransferPayloadFromFile(fileName, fileContent);
-            const importMode = await promptImportMode();
 
+            let parsedFile: ReturnType<typeof parseTransferPayloadFromFile>;
+            try {
+                parsedFile = parseTransferPayloadFromFile(fileName, fileContent);
+            } catch (error) {
+                const reason = error instanceof Error ? error.message : 'The file could not be read.';
+                Alert.alert('Import Failed', `${reason} Choose a TripTrack JSON or CSV export.`);
+                return;
+            }
+
+            const preview = previewImportPayload(parsedFile.payload);
+            if (preview.error !== undefined) {
+                Alert.alert('Import Failed', `${preview.error} Choose a TripTrack JSON or CSV export.`);
+                return;
+            }
+
+            const importMode = await promptImportMode(parsedFile.format, preview.summary);
             if (!importMode) {
                 return;
+            }
+
+            if (importMode === 'merge' && preview.summary.trips > 0 && preview.summary.currency !== currency) {
+                const proceed = await askConfirmation(
+                    'Different currency',
+                    `This file's amounts are in ${preview.summary.currency}, but the app uses ${currency}. They will be added as ${currency} amounts without conversion.`,
+                    'Add anyway'
+                );
+                if (!proceed) {
+                    return;
+                }
+            }
+
+            let backupUri: string | null = null;
+            if (importMode === 'replace') {
+                const current = useTripStore.getState();
+                const proceed = await askConfirmation(
+                    'Replace all data?',
+                    `Your ${plural(current.trips.length, 'trip')} and ${plural(current.expenses.length, 'expense')} will be deleted and replaced with this file's ${describeSummary(preview.summary)}. A copy of your current data is saved first.`,
+                    'Replace',
+                    true
+                );
+                if (!proceed) {
+                    return;
+                }
+
+                try {
+                    backupUri = await saveSafetyBackup(serializeTransferPayloadToJson(buildDataTransferPayload()));
+                } catch (error) {
+                    console.error(error);
+                    Alert.alert('Import Cancelled', 'Your current data could not be backed up, so nothing was replaced.');
+                    return;
+                }
             }
 
             const result = importDataTransferPayload(parsedFile.payload, importMode);
@@ -166,18 +348,40 @@ export default function ProfileTab() {
                 result.importedTrips
                 + result.importedExpenses
                 + result.importedExpenseTemplates
-                + result.importedCategories;
+                + result.importedCategories
+                + result.importedMembers
+                + result.importedSettlements;
 
             if (result.mode === 'merge' && totalImported === 0) {
-                Alert.alert('Import Complete', 'No new records were added from this file.');
+                Alert.alert('Import Complete', 'Everything in this file is already in the app. Nothing was added.');
                 return;
             }
 
-            const summary = result.mode === 'replace'
-                ? `Imported ${result.importedTrips} trips, ${result.importedExpenses} expenses, ${result.importedCategories} categories, and ${result.importedExpenseTemplates} templates from ${parsedFile.format.toUpperCase()}.`
-                : `Added ${result.importedTrips} trips, ${result.importedExpenses} expenses, ${result.importedCategories} categories, and ${result.importedExpenseTemplates} templates from ${parsedFile.format.toUpperCase()}.`;
+            // Backups hold file paths, not the files, so receipts and covers from
+            // another device can't come along.
+            const { trips, expenses } = useTripStore.getState();
+            const missingFiles = await countMissingLocalFiles(collectStoredFileUris({ trips, expenses }));
+            const missingNote = missingFiles > 0
+                ? `\n\n${plural(missingFiles, 'attachment or cover image')} could not be found on this device.`
+                : '';
+            const verb = result.mode === 'replace' ? 'Restored' : 'Added';
+            const message = `${verb} ${describeResult(result)} from ${parsedFile.format.toUpperCase()}.${missingNote}`;
 
-            Alert.alert('Import Complete', summary);
+            if (backupUri) {
+                const savedBackupUri = backupUri;
+                Alert.alert('Import Complete', `${message}\n\nYour previous data was saved as a backup.`, [
+                    { text: 'OK' },
+                    {
+                        text: 'Share previous data',
+                        onPress: () => {
+                            Sharing.shareAsync(savedBackupUri, { mimeType: 'application/json' }).catch(() => undefined);
+                        },
+                    },
+                ]);
+                return;
+            }
+
+            Alert.alert('Import Complete', message);
         } catch (error) {
             console.error(error);
             Alert.alert('Import Failed', 'Could not read or parse this file. Use a TripTrack JSON or CSV export.');
@@ -219,6 +423,9 @@ export default function ProfileTab() {
                                     ]}
                                     onPress={() => setTheme(option.id)}
                                     activeOpacity={0.85}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected: isSelected }}
+                                    accessibilityLabel={`${option.label} theme`}
                                 >
                                     <View style={styles.currencyInfo}>
                                         <View style={styles.themeTitleRow}>
@@ -264,8 +471,11 @@ export default function ProfileTab() {
                                             borderColor: isSelected ? theme.primary : theme.border,
                                         },
                                     ]}
-                                    onPress={() => setCurrency(option.code)}
+                                    onPress={() => handleCurrencyChange(option.code)}
                                     activeOpacity={0.85}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected: isSelected }}
+                                    accessibilityLabel={`${option.code}, ${option.label}`}
                                 >
                                     <View style={styles.currencyInfo}>
                                         <Text style={[styles.currencyCode, { color: theme.text }]}>{option.code}</Text>
@@ -293,7 +503,7 @@ export default function ProfileTab() {
                         </View>
                         <View>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Backup & Restore</Text>
-                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Export JSON/CSV and import snapshots later.</Text>
+                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>JSON is a full backup; CSV is for spreadsheets.</Text>
                         </View>
                     </View>
 
@@ -318,6 +528,41 @@ export default function ProfileTab() {
                             <Text style={[styles.exportBtnText, { color: theme.text }]}>Import From File</Text>
                         </TouchableOpacity>
                     </View>
+                </Card>
+
+                <Card style={styles.sectionCard}>
+                    <View style={styles.sectionHeader}>
+                        <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
+                            <RefreshCw color={theme.primary} size={20} />
+                        </View>
+                        <View style={styles.sectionHeaderText}>
+                            <Text style={[styles.sectionTitle, { color: theme.text }]}>App Updates</Text>
+                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Version {appVersion}. {updateStatusText}</Text>
+                            {updateDetailText && (
+                                <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>{updateDetailText}</Text>
+                            )}
+                        </View>
+                    </View>
+
+                    <TouchableOpacity
+                        style={[styles.exportBtn, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}
+                        activeOpacity={0.8}
+                        disabled={isCheckingForUpdate}
+                        onPress={() => {
+                            void handleCheckForUpdates();
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={isUpdatePending ? 'Restart to apply the downloaded update' : 'Check for updates'}
+                    >
+                        {isCheckingForUpdate ? (
+                            <ActivityIndicator color={theme.text} style={{ marginRight: 8 }} />
+                        ) : (
+                            <RefreshCw color={theme.text} size={18} style={{ marginRight: 8 }} />
+                        )}
+                        <Text style={[styles.exportBtnText, { color: theme.text }]}>
+                            {isUpdatePending ? 'Restart to Update' : isCheckingForUpdate ? 'Checking…' : 'Check for Updates'}
+                        </Text>
+                    </TouchableOpacity>
                 </Card>
 
                 <View style={{ height: 100 }} />
@@ -365,6 +610,9 @@ const styles = StyleSheet.create({
     },
     sectionSubtitle: {
         fontSize: 13,
+    },
+    sectionHeaderText: {
+        flex: 1,
     },
     currencyList: {
         gap: Sizing.sm,

@@ -1,3 +1,5 @@
+import { differenceInDays, todayKey, toDateKey } from './date';
+
 export type BudgetRiskLevel = 'safe' | 'watch' | 'risk';
 
 export interface BudgetForecastInput {
@@ -5,7 +7,10 @@ export interface BudgetForecastInput {
     endDate: string;
     budget: number;
     spent: number;
-    now?: Date;
+    // Part of `spent` dated before the trip starts (flights, hotels booked ahead).
+    // It counts toward the total but not toward the daily burn rate.
+    prepaid?: number;
+    today?: string;
 }
 
 export interface BudgetForecast {
@@ -14,6 +19,7 @@ export interface BudgetForecast {
     remainingDays: number;
     budget: number;
     spent: number;
+    prepaid: number;
     budgetRemaining: number;
     burnRatePerDay: number;
     projectedTotal: number;
@@ -23,28 +29,13 @@ export interface BudgetForecast {
     riskLevel: BudgetRiskLevel;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-const startOfDay = (date: Date) => {
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-};
-
-const getInclusiveDays = (start: Date, end: Date) => {
-    const diff = Math.floor((startOfDay(end).getTime() - startOfDay(start).getTime()) / DAY_MS);
-    return Math.max(1, diff + 1);
-};
-
-const normalizeDateRange = (startDate: string, endDate: string, fallbackDate: Date) => {
-    const parsedStart = new Date(startDate);
-    const parsedEnd = new Date(endDate);
-
-    const safeStart = Number.isNaN(parsedStart.getTime()) ? startOfDay(fallbackDate) : startOfDay(parsedStart);
-    const safeEndBase = Number.isNaN(parsedEnd.getTime()) ? safeStart : startOfDay(parsedEnd);
-    const safeEnd = safeEndBase.getTime() < safeStart.getTime() ? safeStart : safeEndBase;
+const normalizeDateRange = (startDate: string, endDate: string, fallbackKey: string) => {
+    const start = toDateKey(startDate) || fallbackKey;
+    const endBase = toDateKey(endDate) || start;
 
     return {
-        start: safeStart,
-        end: safeEnd,
+        start,
+        end: endBase < start ? start : endBase,
     };
 };
 
@@ -60,8 +51,15 @@ export const getBudgetRiskLabel = (riskLevel: BudgetRiskLevel) => {
     }
 };
 
-export const getBudgetRiskMessage = (forecast: BudgetForecast) => {
+export const getBudgetRiskMessage = (
+    forecast: BudgetForecast,
+    formatAmount: (amount: number) => string = (amount) => amount.toFixed(2),
+) => {
     if (forecast.elapsedDays === 0) {
+        if (forecast.budget > 0 && forecast.spent > forecast.budget) {
+            return 'Bookings made before the trip already exceed the budget.';
+        }
+
         return 'Trip has not started yet. Forecast updates after your first active day.';
     }
 
@@ -74,7 +72,7 @@ export const getBudgetRiskMessage = (forecast: BudgetForecast) => {
     }
 
     if (forecast.requiredDailyReduction > 0 && forecast.remainingDays > 0) {
-        return `Current pace may exceed budget. Reduce daily spend by ${forecast.requiredDailyReduction.toFixed(2)} to recover.`;
+        return `Current pace may exceed budget. Reduce daily spend by ${formatAmount(forecast.requiredDailyReduction)} to recover.`;
     }
 
     return 'Current pace may exceed budget. Consider reducing spending.';
@@ -103,25 +101,26 @@ const getRiskLevel = (budget: number, spent: number, projectedTotal: number): Bu
 };
 
 export const computeBudgetForecast = (input: BudgetForecastInput): BudgetForecast => {
-    const now = input.now ? startOfDay(input.now) : startOfDay(new Date());
-    const dateRange = normalizeDateRange(input.startDate, input.endDate, now);
+    const today = input.today || todayKey();
+    const dateRange = normalizeDateRange(input.startDate, input.endDate, today);
 
-    const totalDays = getInclusiveDays(dateRange.start, dateRange.end);
+    const totalDays = differenceInDays(dateRange.end, dateRange.start) + 1;
 
     let elapsedDays = 0;
-    if (now.getTime() < dateRange.start.getTime()) {
+    if (today < dateRange.start) {
         elapsedDays = 0;
-    } else if (now.getTime() > dateRange.end.getTime()) {
+    } else if (today > dateRange.end) {
         elapsedDays = totalDays;
     } else {
-        elapsedDays = getInclusiveDays(dateRange.start, now);
+        elapsedDays = differenceInDays(today, dateRange.start) + 1;
     }
 
     const remainingDays = Math.max(totalDays - elapsedDays, 0);
     const budget = Number.isFinite(input.budget) && input.budget > 0 ? input.budget : 0;
     const spent = Number.isFinite(input.spent) ? input.spent : 0;
+    const prepaid = Number.isFinite(input.prepaid) ? Math.min(Math.max(input.prepaid || 0, 0), Math.max(spent, 0)) : 0;
 
-    const burnRatePerDay = elapsedDays > 0 ? spent / elapsedDays : 0;
+    const burnRatePerDay = elapsedDays > 0 ? (spent - prepaid) / elapsedDays : 0;
     const projectedTotal = remainingDays > 0 ? spent + burnRatePerDay * remainingDays : spent;
     const budgetRemaining = budget - spent;
     const projectedOverrun = projectedTotal - budget;
@@ -134,6 +133,7 @@ export const computeBudgetForecast = (input: BudgetForecastInput): BudgetForecas
         remainingDays,
         budget,
         spent,
+        prepaid,
         budgetRemaining,
         burnRatePerDay,
         projectedTotal,

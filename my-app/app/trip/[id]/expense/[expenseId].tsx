@@ -10,9 +10,12 @@ import Pdf from 'react-native-pdf';
 import { Border, Colors, Sizing } from '../../../../constants/theme';
 import { Card } from '../../../../components/Card';
 import { useColorScheme } from '../../../../hooks/use-color-scheme';
-import { useTripStore, type ExpenseAttachment } from '../../../../store/useTripStore';
+import { useTripStore } from '../../../../store/useTripStore';
+import type { ExpenseAttachment } from '../../../../store/types';
 import { getCategoryIconByName } from '../../../../utils/categoryIcons';
 import { formatCurrencyValue } from '../../../../utils/currency';
+import { formatDisplayDate } from '../../../../utils/date';
+import { resolveStoredFileUri } from '../../../../utils/files';
 
 const isImageAttachment = (attachment: ExpenseAttachment) => {
     if (attachment.mimeType?.startsWith('image/')) {
@@ -62,18 +65,16 @@ const formatAttachmentSize = (size?: number) => {
     return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const openAttachmentUri = async (uri: string) => {
+// Sandbox file:// URIs can't be opened with Linking on iOS; the share sheet's
+// "Open in…" works on both platforms. Linking is only for web/remote URIs.
+const openAttachmentUri = async (uri: string, mimeType?: string) => {
     try {
-        if (Platform.OS === 'android' && uri.startsWith('file://')) {
-            const canShare = await Sharing.isAvailableAsync();
-            if (canShare) {
-                await Sharing.shareAsync(uri);
-                return true;
-            }
+        if (uri.startsWith('file://') && await Sharing.isAvailableAsync()) {
+            await Sharing.shareAsync(uri, mimeType ? { mimeType } : undefined);
+            return true;
         }
 
-        const encodedUri = encodeURI(uri);
-        await Linking.openURL(encodedUri);
+        await Linking.openURL(encodeURI(uri));
         return true;
     } catch {
         return false;
@@ -127,26 +128,29 @@ export default function ExpenseDetailsScreen() {
         .join(' • ');
 
     const handleOpenAttachment = async (attachment: ExpenseAttachment) => {
+        const uri = resolveStoredFileUri(attachment.uri);
+
         if (isImageAttachment(attachment)) {
-            setSelectedFileUri({ uri: attachment.uri, type: 'image' });
+            setSelectedFileUri({ uri, type: 'image' });
             return;
         }
 
-        if (attachment.mimeType?.includes('pdf') || /\.pdf$/i.test(attachment.name)) {
-            setSelectedFileUri({ uri: attachment.uri, type: 'pdf' });
+        // react-native-pdf renders nothing on web, so let the browser open PDFs there.
+        if (Platform.OS !== 'web' && (attachment.mimeType?.includes('pdf') || /\.pdf$/i.test(attachment.name))) {
+            setSelectedFileUri({ uri, type: 'pdf' });
             return;
         }
 
-        const opened = await openAttachmentUri(attachment.uri);
+        const opened = await openAttachmentUri(uri, attachment.mimeType);
         if (!opened) {
-            Alert.alert('Unable to open file', 'Install a compatible app to open this file type and try again.');
+            Alert.alert('Unable to open file', 'No app on this device can open this file type.');
         }
     };
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
             <View style={styles.header}>
-                <TouchableOpacity style={styles.iconButton} onPress={() => router.back()}>
+                <TouchableOpacity style={styles.iconButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
                     <ArrowLeft color={theme.text} size={22} />
                 </TouchableOpacity>
                 <Text style={[styles.headerTitle, { color: theme.text }]}>Expense Details</Text>
@@ -161,6 +165,8 @@ export default function ExpenseDetailsScreen() {
                             },
                         })
                     }
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit expense"
                 >
                     <Pencil color={theme.primary} size={18} />
                 </TouchableOpacity>
@@ -194,7 +200,7 @@ export default function ExpenseDetailsScreen() {
                         <View style={styles.metaRow}>
                             <CalendarDays color={theme.icon} size={16} />
                             <Text style={[styles.metaText, { color: theme.textMuted }]}>
-                                {new Date(expense.date).toLocaleDateString()} at {new Date(expense.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                {formatDisplayDate(expense.date, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                             </Text>
                         </View>
                         <View style={styles.metaRow}>
@@ -258,7 +264,7 @@ export default function ExpenseDetailsScreen() {
                                     <View key={attachment.id} style={[styles.attachmentRow, { borderColor: theme.border }]}>
                                         <View style={[styles.attachmentIcon, { backgroundColor: theme.primaryLight, overflow: 'hidden' }]}>
                                             {isImageAttachment(attachment) ? (
-                                                <Image source={{ uri: attachment.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                                                <Image source={{ uri: resolveStoredFileUri(attachment.uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                                             ) : (
                                                 <Icon color={theme.primary} size={16} />
                                             )}
@@ -276,6 +282,8 @@ export default function ExpenseDetailsScreen() {
                                             onPress={() => {
                                                 void handleOpenAttachment(attachment);
                                             }}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`View ${attachment.name}`}
                                         >
                                             <Eye color={theme.primary} size={14} />
                                             <Text style={[styles.viewButtonText, { color: theme.primary }]}>View</Text>
@@ -295,6 +303,8 @@ export default function ExpenseDetailsScreen() {
                             <TouchableOpacity
                                 style={styles.imageViewerCloseButton}
                                 onPress={() => setSelectedFileUri(null)}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close preview"
                             >
                                 <X color="#ffffff" size={24} />
                             </TouchableOpacity>

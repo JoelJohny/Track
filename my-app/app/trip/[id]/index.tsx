@@ -1,18 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AlertTriangle, ArrowLeft, Plus, Pencil, Trash2, Users, X } from 'lucide-react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AlertTriangle, ArrowLeft, Plus, Pencil, Trash2, Users, X, Download } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { Colors, Sizing, Border, Shadows } from '../../../constants/theme';
 import { useColorScheme } from '../../../hooks/use-color-scheme';
+import { useTodayKey } from '../../../hooks/use-today';
 import { Button } from '../../../components/Button';
-import { useTripStore, type SettlementSuggestion } from '../../../store/useTripStore';
+import { useTripStore } from '../../../store/useTripStore';
+import { buildTripSettlementSummary } from '../../../store/slices/expenseSlice';
+import { type SettlementRecord, type SettlementSuggestion } from '../../../store/types';
 import { Card } from '../../../components/Card';
 import { formatCurrencyValue } from '../../../utils/currency';
 import { getCategoryIconByName } from '../../../utils/categoryIcons';
 import { computeBudgetForecast, getBudgetRiskLabel, getBudgetRiskMessage } from '../../../utils/budgetForecast';
+import { formatDisplayDate } from '../../../utils/date';
+import { exportTripToCSV } from '../../../utils/export';
 
 export default function TripDashboard() {
   const { id } = useLocalSearchParams();
@@ -27,17 +32,19 @@ export default function TripDashboard() {
   const addTripMember = useTripStore(state => state.addTripMember);
   const removeTripMember = useTripStore(state => state.removeTripMember);
   const addSettlement = useTripStore(state => state.addSettlement);
-  const getTripSettlementSummary = useTripStore(state => state.getTripSettlementSummary);
+  const deleteSettlement = useTripStore(state => state.deleteSettlement);
   const currency = useTripStore(state => state.currency);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [newMemberName, setNewMemberName] = useState('');
+  const today = useTodayKey();
+  const insets = useSafeAreaInsets();
 
   const tripId = typeof id === 'string' ? id : '';
   const trip = trips.find(t => t.id === tripId);
   const tripExpenses = useMemo(() => {
     return expenses
       .filter((expense) => expense.tripId === tripId)
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      .sort((a, b) => b.date.localeCompare(a.date));
   }, [expenses, tripId]);
 
   const totalSpent = useMemo(() => {
@@ -49,21 +56,36 @@ export default function TripDashboard() {
       return null;
     }
 
+    // Spending dated before the trip (flights, hotels booked ahead) isn't daily burn.
+    const prepaid = tripExpenses
+      .filter((expense) => expense.date < trip.startDate)
+      .reduce((sum, expense) => sum + expense.amount, 0);
+
     return computeBudgetForecast({
       startDate: trip.startDate,
       endDate: trip.endDate,
       budget: trip.budget,
       spent: totalSpent,
+      prepaid,
+      today,
     });
-  }, [trip, totalSpent]);
+  }, [trip, tripExpenses, totalSpent, today]);
 
   const recentExpenses = useMemo(() => {
     return tripExpenses.slice(0, 5);
   }, [tripExpenses]);
-  const tripSettlementCount = useMemo(() => {
-    return settlements.filter((settlement) => settlement.tripId === tripId).length;
+  const tripSettlements = useMemo(() => {
+    return settlements
+      .filter((settlement) => settlement.tripId === tripId)
+      .sort((a, b) => b.date.localeCompare(a.date));
   }, [settlements, tripId]);
-  const settlementSummary = getTripSettlementSummary(tripId);
+  const tripSettlementCount = tripSettlements.length;
+  const settlementSummary = useMemo(() => {
+    return buildTripSettlementSummary(trip, expenses, settlements);
+  }, [trip, expenses, settlements]);
+  const memberNameById = useMemo(() => {
+    return new Map((trip?.members || []).map((member) => [member.id, member.name]));
+  }, [trip?.members]);
 
   if (!trip) {
     return (
@@ -91,11 +113,27 @@ export default function TripDashboard() {
           style: 'destructive',
           onPress: () => {
             deleteTrip(trip.id);
-            router.replace('/(tabs)');
+            // Pop back to where the trip was opened. replace('/(tabs)') pushed a
+            // second tab navigator, so Android back landed on a stale copy.
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(tabs)');
+            }
           },
         },
       ]
     );
+  };
+
+  const handleExportTrip = async () => {
+    if (!trip) return;
+    
+    try {
+      await exportTripToCSV(trip, tripExpenses, categories, currency);
+    } catch {
+      Alert.alert('Export Failed', 'An error occurred while exporting the trip data.');
+    }
   };
 
   const handleAddMember = () => {
@@ -144,19 +182,46 @@ export default function TripDashboard() {
       return;
     }
 
-    const createdSettlement = addSettlement({
-      tripId: trip.id,
-      fromMemberId: suggestion.fromMemberId,
-      toMemberId: suggestion.toMemberId,
-      amount: suggestion.amount,
-    });
+    Alert.alert(
+      'Record settlement?',
+      `Mark that ${suggestion.fromMemberName} paid ${suggestion.toMemberName} ${formatCurrency(suggestion.amount)}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Record',
+          onPress: () => {
+            const createdSettlement = addSettlement({
+              tripId: trip.id,
+              fromMemberId: suggestion.fromMemberId,
+              toMemberId: suggestion.toMemberId,
+              amount: suggestion.amount,
+            });
 
-    if (!createdSettlement) {
-      Alert.alert('Unable to settle', 'Please review member setup and try again.');
-    }
+            if (!createdSettlement) {
+              Alert.alert('Unable to settle', 'Please review member setup and try again.');
+            }
+          },
+        },
+      ],
+    );
   };
 
-  const dailyAverage = totalSpent / Math.max(1, forecast?.totalDays || 1);
+  const handleUndoSettlement = (settlement: SettlementRecord) => {
+    const fromName = memberNameById.get(settlement.fromMemberId) || 'Someone';
+    const toName = memberNameById.get(settlement.toMemberId) || 'someone';
+
+    Alert.alert(
+      'Remove settlement?',
+      `${fromName} paid ${toName} ${formatCurrency(settlement.amount)}. Remove this record and restore the balances?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => deleteSettlement(settlement.id) },
+      ],
+    );
+  };
+
+  // Spend per elapsed day, the same figure as "Burn Rate / Day" in the forecast.
+  const dailyAverage = forecast?.burnRatePerDay || 0;
   const warningColor = theme.category.orange;
   const riskTone = forecast?.riskLevel === 'risk'
     ? theme.danger
@@ -175,25 +240,30 @@ export default function TripDashboard() {
       progress: trip.budget > 0 ? Math.max(0, Math.min(amount / trip.budget, 1)) : 0,
       color: cat.color,
     };
-  }).filter(stat => stat.amount > 0); // only show those that have expenses
+  }).filter(stat => stat.amount !== 0); // includes categories that net out to a refund
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.primary }]} edges={['top']}>
       <StatusBar style="light" />
       {/* Top Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.iconBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
           <ArrowLeft color="#fff" size={24} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{trip.title}</Text>
+        <Text style={styles.headerTitle} numberOfLines={1}>{trip.title}</Text>
         <View style={styles.headerActions}>
+          <TouchableOpacity style={styles.iconBtn} onPress={handleExportTrip} accessibilityRole="button" accessibilityLabel="Export trip as CSV">
+            <Download color="#fff" size={20} />
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconBtn}
             onPress={() => router.push({ pathname: '/create-trip', params: { tripId: trip.id } })}
+            accessibilityRole="button"
+            accessibilityLabel="Edit trip"
           >
             <Pencil color="#fff" size={20} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtn} onPress={handleDeleteTrip}>
+          <TouchableOpacity style={styles.iconBtn} onPress={handleDeleteTrip} accessibilityRole="button" accessibilityLabel="Delete trip">
             <Trash2 color="#fff" size={20} />
           </TouchableOpacity>
         </View>
@@ -205,9 +275,11 @@ export default function TripDashboard() {
           <Text style={styles.heroLabel}>TOTAL SPENT ({currency})</Text>
           <Text style={styles.heroAmount}>{formatCurrency(totalSpent)}</Text>
           <View style={styles.badgeRow}>
-            <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-              <Text style={styles.badgeText}>{formatCurrency(dailyAverage)}/Day</Text>
-            </View>
+            {(forecast?.elapsedDays || 0) > 0 && (
+              <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                <Text style={styles.badgeText}>{formatCurrency(dailyAverage)}/Day</Text>
+              </View>
+            )}
             <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
               <Text style={styles.badgeText}>• Forecast: {riskLabel}</Text>
             </View>
@@ -263,7 +335,7 @@ export default function TripDashboard() {
 
               <View style={[styles.riskAlert, { backgroundColor: `${riskTone}18` }]}>
                 <AlertTriangle size={14} color={riskTone} />
-                <Text style={[styles.riskAlertText, { color: riskTone }]}>{getBudgetRiskMessage(forecast)}</Text>
+                <Text style={[styles.riskAlertText, { color: riskTone }]}>{getBudgetRiskMessage(forecast, formatCurrency)}</Text>
               </View>
             </Card>
           )}
@@ -285,6 +357,31 @@ export default function TripDashboard() {
             <Text style={[styles.groupSettlementMeta, { color: theme.textMuted }]}>
               {tripSettlementCount} recorded settlement{tripSettlementCount === 1 ? '' : 's'}
             </Text>
+
+            {tripSettlements.length > 0 && (
+              <View style={styles.balanceList}>
+                {tripSettlements.map((settlement) => (
+                  <View key={settlement.id} style={[styles.suggestionRow, { borderColor: theme.border }]}>
+                    <View style={styles.suggestionInfo}>
+                      <Text style={[styles.suggestionText, { color: theme.text }]}>
+                        {memberNameById.get(settlement.fromMemberId) || 'Unknown'} paid {memberNameById.get(settlement.toMemberId) || 'Unknown'}
+                      </Text>
+                      <Text style={[styles.suggestionAmount, { color: theme.textMuted }]}>
+                        {formatCurrency(settlement.amount)} · {new Date(settlement.date).toLocaleDateString()}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.settleButton, { backgroundColor: `${theme.danger}16` }]}
+                      onPress={() => handleUndoSettlement(settlement)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove this settlement"
+                    >
+                      <Text style={[styles.settleButtonText, { color: theme.danger }]}>Undo</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
 
             {(trip.members || []).length === 0 ? (
               <Text style={[styles.groupEmptyText, { color: theme.textMuted }]}>Add trip members to start split tracking and settle-up suggestions.</Text>
@@ -341,6 +438,8 @@ export default function TripDashboard() {
                         <TouchableOpacity
                           style={[styles.settleButton, { backgroundColor: theme.primaryLight }]}
                           onPress={() => handleSettleSuggestion(suggestion)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Record that ${suggestion.fromMemberName} paid ${suggestion.toMemberName}`}
                         >
                           <Text style={[styles.settleButtonText, { color: theme.primary }]}>Settle</Text>
                         </TouchableOpacity>
@@ -433,7 +532,7 @@ export default function TripDashboard() {
                     </View>
                     <View style={styles.activityInfo}>
                       <Text style={[styles.activityTitle, { color: theme.text }]}>{item.title}</Text>
-                      <Text style={[styles.activityDate, { color: theme.textMuted }]}>{new Date(item.date).toLocaleDateString()}</Text>
+                      <Text style={[styles.activityDate, { color: theme.textMuted }]}>{formatDisplayDate(item.date)}</Text>
                     </View>
                     <Text style={[styles.activityAmount, { color: isRefund ? theme.success : theme.text }]}>
                       {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
@@ -460,6 +559,8 @@ export default function TripDashboard() {
               <TouchableOpacity
                 style={[styles.groupModalCloseButton, { backgroundColor: theme.primaryLight }]}
                 onPress={() => setIsGroupModalOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close members"
               >
                 <X size={16} color={theme.primary} />
               </TouchableOpacity>
@@ -486,6 +587,8 @@ export default function TripDashboard() {
                     <TouchableOpacity
                       style={[styles.groupRemoveButton, { backgroundColor: `${theme.danger}16` }]}
                       onPress={() => handleRemoveMember(member.id, member.name)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${member.name}`}
                     >
                       <Text style={[styles.groupRemoveButtonText, { color: theme.danger }]}>Remove</Text>
                     </TouchableOpacity>
@@ -499,8 +602,10 @@ export default function TripDashboard() {
 
       {/* Floating Add Expense Button */}
       <TouchableOpacity
-        style={[styles.fab, { backgroundColor: theme.primary, ...Shadows.lg }]}
+        style={[styles.fab, { backgroundColor: theme.primary, bottom: Math.max(Sizing.xl, insets.bottom + Sizing.md), ...Shadows.lg }]}
         onPress={() => router.push({ pathname: '/add-expense', params: { tripId } })}
+        accessibilityRole="button"
+        accessibilityLabel="Add expense"
       >
         <Plus size={32} color="#fff" />
       </TouchableOpacity>
@@ -531,6 +636,9 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 18,
     fontWeight: '600',
+    // Shrinks (with an ellipsis) so a long title can't push the action buttons off screen.
+    flex: 1,
+    marginHorizontal: Sizing.sm,
   },
   headerActions: {
     flexDirection: 'row',

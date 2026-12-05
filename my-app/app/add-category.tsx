@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, Check, Search } from 'lucide-react-native';
@@ -29,6 +29,9 @@ export default function AddCategoryScreen() {
   const [iconSearch, setIconSearch] = useState('');
   const [selectedColor, setSelectedColor] = useState(COLOR_SWATCHES[0]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A second tap before re-render would call router.back() twice and also close
+  // the category picker underneath; state is batched, a ref isn't.
+  const isSavingRef = useRef(false);
 
   const categories = useTripStore(state => state.categories);
   const addCategory = useTripStore(state => state.addCategory);
@@ -46,7 +49,7 @@ export default function AddCategoryScreen() {
   const PreviewIcon = getCategoryIconByName(selectedIcon);
 
   const handleSave = () => {
-    if (isSubmitting) {
+    if (isSavingRef.current) {
       return;
     }
 
@@ -64,26 +67,29 @@ export default function AddCategoryScreen() {
       return;
     }
 
+    isSavingRef.current = true;
     setIsSubmitting(true);
 
-    try {
-      addCategory({
-        name: normalizedName,
-        icon: selectedIcon,
-        color: selectedColor,
-      });
+    addCategory({
+      name: normalizedName,
+      icon: selectedIcon,
+      color: selectedColor,
+    });
 
-      router.back();
-    } finally {
-      setIsSubmitting(false);
-    }
+    router.back();
   };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.closeBtn} onPress={() => router.back()} disabled={isSubmitting}>
+        <TouchableOpacity
+          style={styles.closeBtn}
+          onPress={() => router.back()}
+          disabled={isSubmitting}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        >
           <X color={theme.text} size={24} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Add Category</Text>

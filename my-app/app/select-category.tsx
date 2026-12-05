@@ -20,8 +20,9 @@ export default function SelectCategoryScreen() {
   const setSelectedCategoryId = useTripStore(state => state.setSelectedCategoryId);
 
   // Filter categories based on search
-  const filteredCategories = search.trim()
-    ? categories.filter(c => c.name.toLowerCase().includes(search.toLowerCase()))
+  const searchQuery = search.trim().toLowerCase();
+  const filteredCategories = searchQuery
+    ? categories.filter(c => c.name.toLowerCase().includes(searchQuery))
     : categories;
 
   const handleSelect = (catId: string) => {
@@ -43,6 +44,9 @@ export default function SelectCategoryScreen() {
         key={cat.id}
         style={[styles.listItem, { borderBottomColor: theme.divider }]}
         onPress={() => handleSelect(cat.id)}
+        accessibilityRole="radio"
+        accessibilityState={{ selected: isSelected }}
+        accessibilityLabel={cat.name}
       >
         <View style={styles.listLeft}>
           <View style={[styles.listIconBox, { backgroundColor: cat.color + '20' }]}>
@@ -65,7 +69,7 @@ export default function SelectCategoryScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
           <ArrowLeft color={theme.text} size={24} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Select Category</Text>
@@ -88,7 +92,7 @@ export default function SelectCategoryScreen() {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Frequently Used Pills */}
-        {!search && categories.length > 0 && (
+        {!searchQuery && categories.length > 0 && (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>FREQUENTLY USED</Text>
             <View style={styles.pillContainer}>

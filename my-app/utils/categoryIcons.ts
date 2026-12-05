@@ -26,6 +26,7 @@ import {
     Smartphone,
     Star,
     Stethoscope,
+    Tag,
     Ticket,
     Train,
     Utensils,
@@ -64,6 +65,7 @@ const CATEGORY_ICON_MAP = {
     Pill,
     Stethoscope,
     Ticket,
+    Tag,
 } as const;
 
 type CategoryIconComponent = typeof Coffee;
@@ -98,11 +100,16 @@ export const getCategoryIconByName = (iconName?: string): CategoryIconComponent 
 
     const normalized = iconName.trim();
 
-    if (normalized in CATEGORY_ICON_MAP) {
+    // Own-property checks only: `in` would also match "constructor" or "__proto__"
+    // from an imported file and hand back a non-component that crashes rendering.
+    if (Object.prototype.hasOwnProperty.call(CATEGORY_ICON_MAP, normalized)) {
         return CATEGORY_ICON_MAP[normalized as CategoryIconName];
     }
 
-    const aliasedName = LEGACY_ICON_ALIASES[normalized.toLowerCase()];
+    const aliasKey = normalized.toLowerCase();
+    const aliasedName = Object.prototype.hasOwnProperty.call(LEGACY_ICON_ALIASES, aliasKey)
+        ? LEGACY_ICON_ALIASES[aliasKey]
+        : undefined;
 
     if (aliasedName) {
         return CATEGORY_ICON_MAP[aliasedName];
