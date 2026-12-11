@@ -35,6 +35,7 @@ Tests live in `__tests__/` folders next to the code (`store/`, `utils/`), never 
 
 The app uses `expo-updates` with EAS Update.
 - **Channels:** each build profile in `eas.json` has its own channel (`development`, `preview`, `production`), and `eas update --channel <name>` reaches only builds of that profile.
+- **Publishing:** the `update:*` scripts run `scripts/eas-update.js`, which publishes Android and iOS one after the other. Plain `eas update` (platform `all`) also exports web, and the web bundle fails on `react-native-pdf`.
 - **Runtime version:** `runtimeVersion` uses the `appVersion` policy, so the runtime is `version` in `app.json`. An update only reaches builds with the same runtime.
 - **JS-only changes:** JavaScript, styles and images need no rebuild; publish them with `eas update`.
 - **Native changes need a rebuild.** Adding, removing or upgrading a package with native code, changing native config in `app.json` (plugins, permissions, icons, splash, identifiers) and upgrading the Expo SDK all count. When you make one, bump `version` in `app.json` first. Otherwise the old builds keep receiving updates that call native code they don't have, and they crash.

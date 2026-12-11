@@ -10,8 +10,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
-    "update:preview": "eas update --channel preview",
-    "update:production": "eas update --channel production"
+    "update:preview": "node scripts/eas-update.js preview",
+    "update:production": "node scripts/eas-update.js production"
   },
   "jest": {
     "preset": "jest-expo"
