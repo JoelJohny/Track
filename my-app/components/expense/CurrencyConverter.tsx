@@ -53,7 +53,7 @@ export function CurrencyConverter({
           <View style={{ flexDirection: 'row', gap: Sizing.sm }}>
             <View style={{ flex: 1 }}>
               <Input
-                label="LOCAL CURR"
+                label="Currency"
                 placeholder="EUR"
                 value={localCurrency}
                 onChangeText={onLocalCurrencyChange}
@@ -65,7 +65,7 @@ export function CurrencyConverter({
             </View>
             <View style={{ flex: 1 }}>
               <Input
-                label="LOCAL AMOUNT"
+                label="Amount"
                 placeholder="0.00"
                 value={localAmount}
                 onChangeText={onLocalAmountChange}
@@ -75,7 +75,7 @@ export function CurrencyConverter({
             </View>
             <View style={{ flex: 1 }}>
               <Input
-                label={`RATE TO ${baseCurrency}`}
+                label={`Rate to ${baseCurrency}`}
                 placeholder="1.0000"
                 value={exchangeRate}
                 onChangeText={onExchangeRateChange}
@@ -88,7 +88,7 @@ export function CurrencyConverter({
             Rate means 1 {localCurrency || 'LOCAL'} = X {baseCurrency}.
           </Text>
           {convertedAmount !== null && (
-            <Text style={[styles.fxPreview, { color: theme.primary }]}>
+            <Text style={[styles.fxPreview, { color: theme.primaryText }]}>
               Converted amount: {currencySymbol}{convertedAmount.toFixed(2)}
             </Text>
           )}

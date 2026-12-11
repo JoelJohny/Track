@@ -203,7 +203,7 @@ export default function AddCategoryScreen() {
 
         {/* Footer */}
         <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
-          <Button title="Cancel" variant="outline" style={styles.footerBtn} onPress={() => router.back()} disabled={isSubmitting} />
+          {/* No Cancel button: the ✕ in the header already closes this screen. */}
           <Button
             title="Save Category"
             style={styles.footerBtn}

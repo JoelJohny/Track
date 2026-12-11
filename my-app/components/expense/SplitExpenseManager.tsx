@@ -68,7 +68,7 @@ export function SplitExpenseManager({
       <View style={styles.groupHeaderRow}>
         <View style={styles.groupHeaderTitleRow}>
           <Users size={16} color={theme.primary} />
-          <Text style={[styles.groupHeaderTitle, { color: theme.text }]}>GROUP SPLIT</Text>
+          <Text style={[styles.groupHeaderTitle, { color: theme.text }]}>Split this expense</Text>
         </View>
         <Switch
           value={isSplitEnabled}
@@ -109,7 +109,7 @@ export function SplitExpenseManager({
               <Text
                 style={[
                   styles.groupMemberChipText,
-                  { color: isSelected ? '#fff' : theme.primary },
+                  { color: isSelected ? '#fff' : theme.primaryText },
                 ]}
                 numberOfLines={1}
               >
@@ -158,8 +158,8 @@ export function SplitExpenseManager({
               style={[
                 styles.groupMemberChip,
                 {
-                  backgroundColor: isSelected ? theme.success : theme.surface,
-                  borderColor: isSelected ? theme.success : theme.border,
+                  backgroundColor: isSelected ? theme.successSolid : theme.surface,
+                  borderColor: isSelected ? theme.successSolid : theme.border,
                 },
               ]}
               onPress={() => onToggleSplitMember(member.id)}
@@ -232,7 +232,7 @@ export function SplitExpenseManager({
           <Text
             style={[
               styles.groupSplitHint,
-              { color: customSplitDeltaMinorUnits === 0 ? theme.success : theme.danger },
+              { color: customSplitDeltaMinorUnits === 0 ? theme.successText : theme.dangerText },
             ]}
           >
             {selectedSplitMemberIds.length === 0
@@ -256,11 +256,11 @@ export function SplitExpenseManager({
 }
 
 const styles = StyleSheet.create({
+  // Shown under the folded "Group split" row in add-expense, which handles the spacing.
   groupCard: {
     padding: Sizing.md,
     borderRadius: Border.xl,
     borderWidth: 1,
-    marginTop: Sizing.xl,
   },
   groupHeaderRow: {
     flexDirection: 'row',
@@ -274,9 +274,9 @@ const styles = StyleSheet.create({
     gap: Sizing.xs,
   },
   groupHeaderTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0,
   },
   groupHeaderSubtitle: {
     fontSize: 11,

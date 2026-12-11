@@ -58,7 +58,7 @@ export function AttachmentManager({
   return (
     <View style={styles.sectionContainer}>
       <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>RECEIPTS & ATTACHMENTS</Text>
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>Receipts & Attachments</Text>
       </View>
 
       <View style={{ flexDirection: 'row', gap: Sizing.sm }}>
@@ -118,7 +118,7 @@ export function AttachmentManager({
                       />
                     ) : (
                       <View style={[styles.fileAttachmentPlaceholder, { backgroundColor: theme.primaryLight }]}>
-                        <FileIcon color={theme.primary} size={28} />
+                        <FileIcon color={theme.primaryText} size={28} />
                       </View>
                     )}
 
@@ -165,16 +165,15 @@ export function AttachmentManager({
 
 const styles = StyleSheet.create({
   sectionContainer: {
-    marginTop: Sizing.xl,
+    marginTop: 0,
   },
+  // Same label style as the form's inputs (Input's label).
   sectionHeader: {
-    marginBottom: Sizing.md,
-    paddingHorizontal: Sizing.md,
+    marginBottom: Sizing.xs,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
+    fontSize: 14,
+    fontWeight: '500',
   },
   attachBtn: {
     flex: 1,

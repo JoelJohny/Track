@@ -80,7 +80,32 @@ export const addDaysToKey = (key: string, days: number) => {
   return formatDateKey(date);
 };
 
-export const formatDisplayDate = (key: string, options?: Intl.DateTimeFormatOptions) => {
+// Month names read the same everywhere; "12/8/2026" is the 8th of December only in the US.
+const DISPLAY_DATE: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
+
+export const formatDisplayDate = (key: string, options: Intl.DateTimeFormatOptions = DISPLAY_DATE, locale?: string) => {
   const date = parseDateKey(key);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, options);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(locale, options);
+};
+
+// "Dec 8 – 15, 2026". Some engines (Hermes) lack formatRange, so fall back to two dates.
+export const formatDateRange = (startKey: string, endKey: string, locale?: string) => {
+  const start = parseDateKey(startKey);
+  const end = parseDateKey(endKey);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return '';
+  }
+
+  try {
+    const format = new Intl.DateTimeFormat(locale, DISPLAY_DATE);
+    if (typeof format.formatRange === 'function') {
+      return format.formatRange(start, end);
+    }
+  } catch {
+    // Fall back below.
+  }
+
+  const sameYear = start.getFullYear() === end.getFullYear();
+  const startText = start.toLocaleDateString(locale, sameYear ? { month: 'short', day: 'numeric' } : DISPLAY_DATE);
+  return `${startText} – ${end.toLocaleDateString(locale, DISPLAY_DATE)}`;
 };

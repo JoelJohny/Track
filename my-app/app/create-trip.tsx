@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, KeyboardAvoidingView, Platform, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Image as ImageIcon, Calendar, Info, Check } from 'lucide-react-native';
+import { X, Image as ImageIcon, Calendar, Check } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Calendar as CalendarView, DateData } from 'react-native-calendars';
@@ -12,13 +12,13 @@ import { useTripStore } from '../store/useTripStore';
 import { Input } from '../components/Input';
 import { Button } from '../components/Button';
 import { getCurrencySymbol } from '../utils/currency';
-import { addDaysToKey, formatDisplayDate, toDateKey } from '../utils/date';
+import { addDaysToKey, formatDateRange, formatDisplayDate, toDateKey } from '../utils/date';
 import { AMOUNT_DECIMALS, sanitizeDecimalInput } from '../utils/decimalInput';
 import { TRIP_IMAGE_DIRECTORY_NAME, copyIntoAppStorage, resolveStoredFileUri } from '../utils/files';
 
 const sanitizeBudget = (value: string) => sanitizeDecimalInput(value, AMOUNT_DECIMALS);
 
-const buildMarkedRange = (startDate: string, endDate: string, primaryColor: string, mutedColor: string) => {
+const buildMarkedRange = (startDate: string, endDate: string, primaryColor: string, mutedColor: string, mutedTextColor: string) => {
     if (!startDate) {
         return {};
     }
@@ -44,7 +44,7 @@ const buildMarkedRange = (startDate: string, endDate: string, primaryColor: stri
             startingDay: isStart,
             endingDay: isEnd,
             color: isStart || isEnd ? primaryColor : mutedColor,
-            textColor: isStart || isEnd ? '#fff' : primaryColor,
+            textColor: isStart || isEnd ? '#fff' : mutedTextColor,
         };
     }
 
@@ -81,17 +81,27 @@ export default function CreateTripScreen() {
     const currencySymbol = getCurrencySymbol(currency);
 
     const markedDates = useMemo(() => {
-        return buildMarkedRange(startDate, endDate, theme.primary, theme.primaryLight);
-    }, [endDate, startDate, theme.primary, theme.primaryLight]);
+        return buildMarkedRange(startDate, endDate, theme.primary, theme.primaryLight, theme.primaryText);
+    }, [endDate, startDate, theme.primary, theme.primaryLight, theme.primaryText]);
 
     const rangeLabel = startDate && endDate
-        ? `${formatDisplayDate(startDate)} - ${formatDisplayDate(endDate)}`
+        ? formatDateRange(startDate, endDate)
         : startDate
-            ? `${formatDisplayDate(startDate)} - Select end date`
+            ? `${formatDisplayDate(startDate)} – Select end date`
             : 'Select trip dates';
 
     const parsedBudget = parseFloat(budget);
-    const canSubmit = title.trim().length > 0 && Number.isFinite(parsedBudget) && parsedBudget > 0 && !!startDate && !!endDate && !isSubmitting && !isPickingImage;
+    const hasValidBudget = Number.isFinite(parsedBudget) && parsedBudget > 0;
+    const canSubmit = title.trim().length > 0 && hasValidBudget && !!startDate && !!endDate && !isSubmitting && !isPickingImage;
+    // Says why Create Trip is disabled; the budget rule (above 0) was not stated anywhere.
+    const missingParts = [
+        !title.trim() && 'a trip name',
+        !(startDate && endDate) && 'trip dates',
+        !hasValidBudget && 'a budget above 0',
+    ].filter((part): part is string => Boolean(part));
+    const missingHint = missingParts.length === 0
+        ? ''
+        : `Add ${missingParts.length === 1 ? missingParts[0] : `${missingParts.slice(0, -1).join(', ')} and ${missingParts[missingParts.length - 1]}`} to continue.`;
 
     const handlePickImage = async () => {
         if (isSubmitting || isPickingImage) {
@@ -214,7 +224,7 @@ export default function CreateTripScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Close"
                 >
-                    <ArrowLeft color={theme.text} size={24} />
+                    <X color={theme.text} size={24} />
                 </TouchableOpacity>
                 <Text style={[styles.headerTitle, { color: theme.text }]}>{isEditing ? 'Edit Trip' : 'Create New Trip'}</Text>
                 <View style={{ width: 40 }} />
@@ -222,26 +232,6 @@ export default function CreateTripScreen() {
 
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}>
                 <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                    <TouchableOpacity
-                        style={[styles.imageBox, !imageUri && { backgroundColor: theme.primaryLight }]}
-                        onPress={handlePickImage}
-                        activeOpacity={0.9}
-                        disabled={isSubmitting || isPickingImage}
-                        accessibilityRole="button"
-                        accessibilityLabel={imageUri ? 'Change cover image' : 'Add cover image'}
-                    >
-                        {imageUri ? (
-                            <>
-                                <Image source={{ uri: resolveStoredFileUri(imageUri) }} style={styles.coverImage} />
-                                <View style={styles.imageOverlay} />
-                            </>
-                        ) : null}
-                        <View style={[styles.imageBtn, { backgroundColor: theme.surface }]}>
-                            <ImageIcon color={theme.text} size={20} />
-                            <Text style={[styles.imageBtnText, { color: theme.text }]}>{imageUri ? 'Change Cover' : 'Add Cover Image'}</Text>
-                        </View>
-                    </TouchableOpacity>
-
                     <View style={styles.form}>
                         <Input label="Trip Name" placeholder="e.g. Summer in Italy" value={title} onChangeText={setTitle} editable={!isSubmitting} />
 
@@ -277,19 +267,43 @@ export default function CreateTripScreen() {
                                     editable={!isSubmitting}
                                 />
                                 <View style={[styles.currencySelect, { backgroundColor: theme.primaryLight }]}>
-                                    <Text style={[styles.currencyCode, { color: theme.primary }]}>{currency}</Text>
+                                    <Text style={[styles.currencyCode, { color: theme.primaryText }]}>{currency}</Text>
                                 </View>
                             </View>
                         </View>
 
-                        <View style={[styles.infoBox, { backgroundColor: theme.primaryLight }]}>
-                            <Info color={theme.primary} size={20} />
-                            <Text style={[styles.infoText, { color: theme.primary }]}>Set a budget to track spending. Currency can be changed in Account Settings and applies everywhere.</Text>
+                        <View>
+                            <View style={styles.coverLabelRow}>
+                                <Text style={[styles.label, { color: theme.text }]}>Cover Photo</Text>
+                                <Text style={[styles.optionalText, { color: theme.textMuted }]}>optional</Text>
+                            </View>
+                            <TouchableOpacity
+                                style={[styles.imageBox, !imageUri && { backgroundColor: theme.primaryLight }]}
+                                onPress={handlePickImage}
+                                activeOpacity={0.9}
+                                disabled={isSubmitting || isPickingImage}
+                                accessibilityRole="button"
+                                accessibilityLabel={imageUri ? 'Change cover image' : 'Add cover image'}
+                            >
+                                {imageUri ? (
+                                    <>
+                                        <Image source={{ uri: resolveStoredFileUri(imageUri) }} style={styles.coverImage} />
+                                        <View style={styles.imageOverlay} />
+                                    </>
+                                ) : null}
+                                <View style={[styles.imageBtn, { backgroundColor: theme.surface }]}>
+                                    <ImageIcon color={theme.text} size={20} />
+                                    <Text style={[styles.imageBtnText, { color: theme.text }]}>{imageUri ? 'Change Cover' : 'Add Cover Image'}</Text>
+                                </View>
+                            </TouchableOpacity>
                         </View>
                     </View>
                 </ScrollView>
 
                 <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+                    {!!missingHint && !isSubmitting && (
+                        <Text style={[styles.missingHint, { color: theme.textMuted }]}>{missingHint}</Text>
+                    )}
                     <Button
                         title={isEditing ? 'Update Trip' : 'Create Trip'}
                         size="lg"
@@ -306,8 +320,8 @@ export default function CreateTripScreen() {
                         <View style={styles.calendarHeader}>
                             <Text style={[styles.calendarTitle, { color: theme.text }]}>Select Trip Dates</Text>
                             <TouchableOpacity style={[styles.doneButton, { backgroundColor: theme.primaryLight }]} onPress={() => setIsCalendarOpen(false)}>
-                                <Check size={16} color={theme.primary} />
-                                <Text style={[styles.doneText, { color: theme.primary }]}>Done</Text>
+                                <Check size={16} color={theme.primaryText} />
+                                <Text style={[styles.doneText, { color: theme.primaryText }]}>Done</Text>
                             </TouchableOpacity>
                         </View>
 
@@ -357,8 +371,7 @@ const styles = StyleSheet.create({
         paddingBottom: 100,
     },
     imageBox: {
-        margin: Sizing.lg,
-        height: 190,
+        height: 120,
         borderRadius: Border.lg,
         overflow: 'hidden',
         justifyContent: 'center',
@@ -385,7 +398,16 @@ const styles = StyleSheet.create({
     },
     form: {
         paddingHorizontal: Sizing.lg,
+        paddingTop: Sizing.lg,
         gap: Sizing.md,
+    },
+    coverLabelRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        gap: 6,
+    },
+    optionalText: {
+        fontSize: 12,
     },
     label: {
         fontSize: 14,
@@ -450,17 +472,10 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '700',
     },
-    infoBox: {
-        flexDirection: 'row',
-        padding: Sizing.md,
-        borderRadius: Border.md,
-        gap: Sizing.sm,
-        marginTop: Sizing.md,
-    },
-    infoText: {
-        flex: 1,
+    missingHint: {
         fontSize: 13,
-        lineHeight: 20,
+        textAlign: 'center',
+        marginBottom: Sizing.sm,
     },
     footer: {
         padding: Sizing.lg,

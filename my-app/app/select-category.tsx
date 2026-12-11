@@ -1,20 +1,23 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Search, Check, Plus } from 'lucide-react-native';
-import { router } from 'expo-router';
+import { X, Search, Check, Plus } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { Colors, Sizing, Border } from '../constants/theme';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { useTripStore } from '../store/useTripStore';
-import { Button } from '../components/Button';
 import { getCategoryIconByName } from '../utils/categoryIcons';
 
 export default function SelectCategoryScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // add-expense passes its current category so it shows as chosen.
+  const { selectedId: selectedIdParam } = useLocalSearchParams();
+  const selectedId = typeof selectedIdParam === 'string' ? selectedIdParam : null;
+  // A second tap before the screen closes would call back() twice and close add-expense too.
+  const isLeavingRef = useRef(false);
 
   const categories = useTripStore(state => state.categories);
   const setSelectedCategoryId = useTripStore(state => state.setSelectedCategoryId);
@@ -25,15 +28,14 @@ export default function SelectCategoryScreen() {
     ? categories.filter(c => c.name.toLowerCase().includes(searchQuery))
     : categories;
 
+  // One tap picks the category and returns to the expense.
   const handleSelect = (catId: string) => {
-    setSelectedId(catId);
-  };
-
-  const handleConfirm = () => {
-    if (selectedId) {
-      setSelectedCategoryId(selectedId);
-      router.back();
+    if (isLeavingRef.current) {
+      return;
     }
+    isLeavingRef.current = true;
+    setSelectedCategoryId(catId);
+    router.back();
   };
 
   const renderListItem = (cat: typeof categories[0]) => {
@@ -69,8 +71,8 @@ export default function SelectCategoryScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
-          <ArrowLeft color={theme.text} size={24} />
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close">
+          <X color={theme.text} size={24} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Select Category</Text>
         <View style={{ width: 40 }} />
@@ -91,38 +93,6 @@ export default function SelectCategoryScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Frequently Used Pills */}
-        {!searchQuery && categories.length > 0 && (
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>FREQUENTLY USED</Text>
-            <View style={styles.pillContainer}>
-              {categories.slice(0, 4).map((cat) => {
-                const Icon = getCategoryIconByName(cat.icon);
-                const isSelected = selectedId === cat.id;
-                return (
-                  <TouchableOpacity
-                    key={cat.id}
-                    style={[
-                      styles.categoryPill,
-                      {
-                        backgroundColor: isSelected ? cat.color + '20' : theme.surface,
-                        borderColor: isSelected ? cat.color : theme.border,
-                        borderWidth: 1.5,
-                      }
-                    ]}
-                    onPress={() => handleSelect(cat.id)}
-                  >
-                    <View style={styles.pillIconFrame}>
-                      <Icon color={cat.color} size={16} strokeWidth={2.1} />
-                    </View>
-                    <Text style={[styles.pillText, { color: theme.text }]}>{cat.name}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        )}
-
         {/* All Categories List */}
         <View style={styles.section}>
           <View style={[styles.groupHeader, { backgroundColor: theme.border + '50' }]}>
@@ -137,26 +107,22 @@ export default function SelectCategoryScreen() {
           ) : (
             filteredCategories.map(renderListItem)
           )}
-        </View>
 
-        <View style={{ height: 140 }} />
-      </ScrollView>
-
-      {/* Footer */}
-      <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
-        {selectedId ? (
-          <Button
-            title="Confirm Selection"
-            onPress={handleConfirm}
-          />
-        ) : (
-          <Button
-            title="Add Custom Category"
-            leftIcon={<Plus color="#fff" size={20} />}
+          <TouchableOpacity
+            style={[styles.listItem, styles.newCategoryRow]}
             onPress={() => router.push('/add-category')}
-          />
-        )}
-      </View>
+            accessibilityRole="button"
+            accessibilityLabel="New category"
+          >
+            <View style={styles.listLeft}>
+              <View style={[styles.listIconBox, { backgroundColor: theme.primaryLight }]}>
+                <Plus color={theme.primaryText} size={20} />
+              </View>
+              <Text style={[styles.listTitle, styles.newCategoryText, { color: theme.primaryText }]}>New category</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -202,37 +168,6 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: Sizing.md,
   },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1,
-    paddingHorizontal: Sizing.lg,
-    marginBottom: Sizing.sm,
-  },
-  pillContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: Sizing.lg,
-    gap: Sizing.sm,
-  },
-  categoryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: Border.pill,
-    gap: 8,
-  },
-  pillIconFrame: {
-    width: 18,
-    height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pillText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
   groupHeader: {
     paddingHorizontal: Sizing.lg,
     paddingVertical: 8,
@@ -273,6 +208,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
   },
+  newCategoryRow: {
+    borderBottomWidth: 0,
+  },
+  newCategoryText: {
+    fontWeight: '600',
+  },
   checkCircle: {
     width: 24,
     height: 24,
@@ -284,12 +225,4 @@ const styles = StyleSheet.create({
     paddingVertical: Sizing.xl,
     paddingHorizontal: Sizing.lg,
   },
-  footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: Sizing.lg,
-    borderTopWidth: 1,
-  }
 });

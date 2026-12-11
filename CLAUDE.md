@@ -39,13 +39,13 @@ The app uses `expo-updates` with EAS Update.
 - **JS-only changes:** JavaScript, styles and images need no rebuild; publish them with `eas update`.
 - **Native changes need a rebuild.** Adding, removing or upgrading a package with native code, changing native config in `app.json` (plugins, permissions, icons, splash, identifiers) and upgrading the Expo SDK all count. When you make one, bump `version` in `app.json` first. Otherwise the old builds keep receiving updates that call native code they don't have, and they crash.
 
-At launch the app checks for an update and downloads it in the background. `useUpdateRestartPrompt` (`hooks/use-app-updates.ts`, mounted in the root layout) then offers to restart into it. Profile → App Updates shows what is running and can check manually. Updates are off in development (Metro, dev client) and on web.
+At launch the app checks for an update and downloads it in the background. `useUpdateRestartPrompt` (`hooks/use-app-updates.ts`, mounted in the root layout) then offers to restart into it. Settings → App Updates shows what is running and can check manually. Updates are off in development (Metro, dev client) and on web.
 
 ### Routing (`app/`)
 
 The app uses file-based expo-router with `typedRoutes` and the React Compiler turned on (see `experiments` in `app.json`). The root `_layout.tsx` is a header-less Stack that wraps:
 
-- the `(tabs)` group (Home, Trips, Stats, Profile)
+- the `(tabs)` group: Home, Trips, Stats and Settings. Only the labels changed; the route files are still `index`, `trips`, `stats` and `profile`.
 - the modal routes `create-trip`, `add-expense`, `select-category` and `add-category`
 - the nested `trip/[id]` stack (dashboard `index`, `activity`, `expense/[expenseId]`)
 
@@ -81,14 +81,15 @@ Conventions that span several files:
 - **Partial updates:** in `updateExpense`/`updateTrip`, `undefined` means "keep the current value" and an empty array means "clear". Send `[]` when the user removes the last attachment or tag. `id` and `createdAt` can't be overwritten.
 - **Dates:**
   - Trip `startDate`/`endDate` and expense `date` are calendar days stored as `'YYYY-MM-DD'` date keys (`utils/date.ts`). Compare them as strings; the trip end day is inclusive.
-  - Never parse one with `new Date(key)`, which reads it as UTC midnight and gives the previous day west of UTC. Never produce one with `toISOString().slice(0, 10)`, which gives the UTC date and the wrong day east of UTC. Use `toDateKey`, `parseDateKey`, `formatDisplayDate`, `differenceInDays` and `todayKey`.
+  - Never parse one with `new Date(key)`, which reads it as UTC midnight and gives the previous day west of UTC. Never produce one with `toISOString().slice(0, 10)`, which gives the UTC date and the wrong day east of UTC. Use `toDateKey`, `parseDateKey`, `formatDisplayDate`, `formatDateRange`, `differenceInDays` and `todayKey`.
+  - Displayed dates use month names ("Dec 8, 2026", ranges "Dec 8 – 15, 2026"); `formatDateRange` falls back to two dates where `Intl` has no `formatRange` (Hermes).
   - Timestamps such as `createdAt`, `addedAt` and settlement `date` stay ISO strings.
   - Screens that depend on "today" use `useTodayKey()` (`hooks/use-today.ts`), so trip status advances past midnight.
 - **IDs:** the store generates ids with a type prefix (`trip-`, `exp-`, `cat-`, `member-`, `stl-`). Callers pass data without an `id`.
 - **Money:**
   - A refund is an `Expense` with a negative `amount`.
   - `amount` is always in the app-wide `currency`. `localCurrency`, `localAmount` and `exchangeRate` record the original foreign amount, and they are kept all together or dropped all together.
-  - Changing `currency` relabels amounts and doesn't convert them, since there are no exchange rates offline. The profile screen warns before switching.
+  - Changing `currency` relabels amounts and doesn't convert them, since there are no exchange rates offline. The Settings screen (`profile.tsx`) warns before switching.
   - Settlement math runs in integer minor units (`toMinorUnits` / `fromMinorUnits`).
   - In `add-expense`, every amount derived from a foreign-currency entry goes through `roundToCents`, so the split check, the auto-fill and the saved amount agree.
   - Amount text fields go through `sanitizeDecimalInput` (`utils/decimalInput.ts`). It accepts `,` as the decimal separator, because iOS decimal pads in many regions only offer a comma.
@@ -97,7 +98,7 @@ Conventions that span several files:
   - `removeTripMember` refuses while any expense payer, split share or settlement references the member, and `updateTrip({ members })` refuses to drop such a member.
   - Settlements are recorded after a confirmation and can be removed with `deleteSettlement`.
 - **Subscriptions:** components subscribe with one selector per field, e.g. `useTripStore((s) => s.trips)`.
-- **Category picker:** `select-category` writes `_selectedCategoryId` into the store. `add-expense` reads it and then clears it. It is not persisted.
+- **Category picker:** `add-expense` opens `select-category` with its current category as the `selectedId` param. One tap writes `_selectedCategoryId` into the store and goes back; `add-expense` reads it and then clears it. It is not persisted.
 - **Double taps:** save handlers guard with a `useRef` flag. A state flag can't stop a second tap that arrives before the next render.
 
 **Hydration.** `guardedStorage` in `useTripStore.ts` refuses writes until a read has returned parseable data, or nothing on a fresh install. If the saved data can't be read, `_hydrationStatus` becomes `'failed'`, the user is warned, and nothing is written that session, so the unreadable data is never overwritten. The root layout keeps the splash screen up until hydration and the theme preference have both finished.
@@ -134,13 +135,16 @@ Attachments and trip cover images are copied into `documentDirectory` (`expense-
 
 `hooks/use-color-scheme.tsx` provides a custom `ThemeProvider` with light, dark and system modes, persisted under `travel-tracker-theme-mode`. It is used on every platform; there is deliberately no `.web.ts` variant, because a web variant without `ThemeProvider` crashed the web build. Use its `useColorScheme()`, not React Native's. Read colors through `Colors[colorScheme]` from `constants/theme.ts`. The same file exports the `Sizing`, `Border` and `Shadows` tokens.
 
+Foreground colors have their own tokens, for contrast: `primaryText` for text and icons on a `primaryLight` background, `successText`/`dangerText` for small green/red text, and `successSolid` behind white text. Keep `success`, `danger` and `primary` for bars, dots, borders and tinted backgrounds. Keep every token 6-digit hex, because screens append alpha (`${color}20`).
+
 The tab bar floats above the bottom edge. Use `useFloatingTabBar()` for its position, or for the offset that clears it, rather than hard-coding offsets: with Android edge-to-edge the system navigation bar sits inside the window.
 
 On web, `utils/webAlert.ts` maps `Alert.alert` onto `window.alert`/`confirm`, because react-native-web's version does nothing. The import/export screens still rely on `expo-file-system/legacy`, which has no web implementation.
 
 ### Utilities (`utils/`)
 
-- `currency.ts`: the supported currency list, `normalizeCurrency`, and Intl-based `formatCurrencyValue` / `getCurrencySymbol`.
+- `currency.ts`: the supported currency list, `normalizeCurrency`, and Intl-based `formatCurrencyValue` / `getCurrencySymbol`. `formatCurrencyValue` treats codes outside the list as USD, so an expense's `localCurrency` goes through `formatForeignAmount`.
+- `tripStatus.ts`: `getTripStatus` (Active/Upcoming/Past) and `sortTripsByDate` (current and upcoming by start date, then past newest first). Home, Trips and Stats share them.
 - `categoryIcons.ts`: a category stores a lucide icon *name* as a string. Render it with `getCategoryIconByName`. To offer a new icon, add it to `CATEGORY_ICON_MAP`. Unknown names fall back to `Coffee`. The lookup only matches the map's own keys, so an imported name like `"constructor"` can't return a non-component.
 - `dataTransfer.ts`: JSON and CSV serialize/parse for backup, restore and spreadsheet export.
 - `export.ts`: per-trip CSV export through the share sheet.

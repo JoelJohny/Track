@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, ArrowRight, TrendingUp, CalendarDays, Moon, Sun } from 'lucide-react-native';
+import { Plus, ArrowRight, TrendingUp, Moon, Sun } from 'lucide-react-native';
 import { router } from 'expo-router';
 
 import { Colors, Sizing, Border, Shadows } from '../../constants/theme';
@@ -11,26 +11,12 @@ import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { formatCurrencyValue } from '../../utils/currency';
-import { formatDisplayDate } from '../../utils/date';
+import { formatDateRange, formatDisplayDate } from '../../utils/date';
 import { resolveStoredFileUri } from '../../utils/files';
-
-type TripTab = 'Active' | 'Upcoming' | 'Past';
+import { getTripStatus, TripStatus as TripTab } from '../../utils/tripStatus';
 
 const TAB_OPTIONS: TripTab[] = ['Active', 'Upcoming', 'Past'];
 const FALLBACK_COVER = 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b';
-
-// Date keys compare as strings, and the end day is inclusive.
-const getTripStatus = (trip: { startDate: string; endDate: string }, today: string): TripTab => {
-  if (today < trip.startDate) {
-    return 'Upcoming';
-  }
-
-  if (today > trip.endDate) {
-    return 'Past';
-  }
-
-  return 'Active';
-};
 
 export default function TripsDashboard() {
   const colorScheme = useColorScheme() ?? 'light';
@@ -82,6 +68,10 @@ export default function TripsDashboard() {
   const featuredTrip = visibleTrips[0];
   const otherTrips = visibleTrips.slice(1);
   const featuredTripSpent = featuredTrip ? spentByTripId[featuredTrip.id] || 0 : 0;
+  // Refunds can push spending below zero; a budget of 0 has no progress to show.
+  const featuredTripProgress = featuredTrip && featuredTrip.budget > 0
+    ? Math.min(Math.max(featuredTripSpent / featuredTrip.budget, 0), 1)
+    : 0;
   const otherTabsWithTrips = TAB_OPTIONS.filter((tab) => tab !== activeTab && tripsByTab[tab].length > 0);
   const otherTripCount = otherTabsWithTrips.reduce((sum, tab) => sum + tripsByTab[tab].length, 0);
   const otherTripsSummary = otherTabsWithTrips
@@ -98,7 +88,7 @@ export default function TripsDashboard() {
       <View style={styles.header}>
         <View style={styles.headerTitleContainer}>
           <View style={[styles.logoCircle, { backgroundColor: theme.primaryLight }]}>
-            <TrendingUp size={16} color={theme.primary} strokeWidth={3} />
+            <TrendingUp size={16} color={theme.primaryText} strokeWidth={3} />
           </View>
           <Text style={[styles.headerTitle, { color: theme.text }]}>TripTrack</Text>
         </View>
@@ -166,35 +156,35 @@ export default function TripsDashboard() {
                   </View>
 
                   <View style={styles.featuredBottom}>
-                    <View>
+                    <View style={styles.featuredInfo}>
                       <Text style={styles.featuredDates}>
-                        {formatDisplayDate(featuredTrip.startDate)} - {formatDisplayDate(featuredTrip.endDate)}
+                        {formatDateRange(featuredTrip.startDate, featuredTrip.endDate)}
                       </Text>
                       <Text style={styles.featuredTitle}>{featuredTrip.title}</Text>
-                      <Text style={styles.featuredBudget}>{formatCurrency(featuredTrip.budget)}</Text>
+                      <View style={styles.featuredSpentRow}>
+                        <Text style={styles.featuredSpent}>{formatCurrency(featuredTripSpent)}</Text>
+                        <Text style={styles.featuredSpentOf}>spent of {formatCurrency(featuredTrip.budget)}</Text>
+                      </View>
+                      <View
+                        style={styles.progressTrack}
+                        accessibilityRole="progressbar"
+                        accessibilityValue={{ min: 0, max: 100, now: Math.round(featuredTripProgress * 100) }}
+                      >
+                        <View
+                          style={[
+                            styles.progressFill,
+                            {
+                              width: `${featuredTripProgress * 100}%`,
+                              backgroundColor: featuredTripSpent > featuredTrip.budget ? '#F87171' : '#fff',
+                            },
+                          ]}
+                        />
+                      </View>
                     </View>
                   </View>
                 </View>
               </Card>
             </TouchableOpacity>
-
-            {/* Stats Row */}
-            <View style={styles.statsRow}>
-              <Card style={styles.statCard}>
-                <TrendingUp size={24} color={theme.primary} />
-                <Text style={[styles.statLabel, { color: theme.textMuted }]}>Spent</Text>
-                <Text style={[styles.statValue, { color: theme.text }]}>
-                  {formatCurrency(featuredTripSpent)}
-                </Text>
-              </Card>
-              <Card style={styles.statCard}>
-                <CalendarDays size={24} color={theme.primary} />
-                <Text style={[styles.statLabel, { color: theme.textMuted }]}>Remaining Budget</Text>
-                <Text style={[styles.statValue, { color: (featuredTrip.budget - featuredTripSpent) < 0 ? theme.danger : theme.text }]}>
-                  {formatCurrency(featuredTrip.budget - featuredTripSpent)}
-                </Text>
-              </Card>
-            </View>
           </>
         ) : (
           <View style={styles.emptyState}>
@@ -316,7 +306,7 @@ const styles = StyleSheet.create({
   },
   featuredCard: {
     height: 240,
-    marginBottom: Sizing.lg,
+    marginBottom: Sizing.xl,
     overflow: 'hidden',
   },
   featuredImage: {
@@ -365,28 +355,35 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 8,
   },
-  featuredBudget: {
+  featuredInfo: {
+    flex: 1,
+  },
+  featuredSpentRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+  },
+  featuredSpent: {
     color: '#ffffff',
     fontSize: 20,
-    fontWeight: '600',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: Sizing.md,
-    marginBottom: Sizing.xl,
-  },
-  statCard: {
-    flex: 1,
-    padding: Sizing.lg,
-    gap: 8,
-  },
-  statLabel: {
-    fontSize: 12,
-    marginTop: 8,
-  },
-  statValue: {
-    fontSize: 18,
     fontWeight: '700',
+  },
+  featuredSpentOf: {
+    color: '#E2E8F0',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
   },
   sectionHeader: {
     flexDirection: 'row',

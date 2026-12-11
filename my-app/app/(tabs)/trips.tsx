@@ -6,10 +6,12 @@ import { router } from 'expo-router';
 
 import { Colors, Sizing } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
+import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { formatCurrencyValue } from '../../utils/currency';
-import { formatDisplayDate } from '../../utils/date';
+import { formatDateRange } from '../../utils/date';
+import { sortTripsByDate } from '../../utils/tripStatus';
 
 export default function TripsTab() {
     const colorScheme = useColorScheme() ?? 'light';
@@ -18,14 +20,13 @@ export default function TripsTab() {
     const trips = useTripStore((state) => state.trips);
     const expenses = useTripStore((state) => state.expenses);
     const currency = useTripStore((state) => state.currency);
+    const today = useTodayKey();
 
     const formatCurrency = (amount: number) => {
         return formatCurrencyValue(amount, currency);
     };
 
-    const sortedTrips = useMemo(() => {
-        return [...trips].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    }, [trips]);
+    const sortedTrips = useMemo(() => sortTripsByDate(trips, today), [trips, today]);
 
     const spentByTripId = useMemo(() => {
         const totals: Record<string, number> = {};
@@ -72,7 +73,7 @@ export default function TripsTab() {
                                     </View>
 
                                     <Text style={[styles.tripDates, { color: theme.textMuted }]}>
-                                        {formatDisplayDate(trip.startDate)} - {formatDisplayDate(trip.endDate)}
+                                        {formatDateRange(trip.startDate, trip.endDate)}
                                     </Text>
 
                                     <View style={styles.tripStatsRow}>
@@ -86,7 +87,7 @@ export default function TripsTab() {
                                         </View>
                                         <View>
                                             <Text style={[styles.statLabel, { color: theme.textMuted }]}>Remaining</Text>
-                                            <Text style={[styles.statValue, { color: remaining < 0 ? theme.danger : theme.success }]}>
+                                            <Text style={[styles.statValue, { color: remaining < 0 ? theme.dangerText : theme.successText }]}>
                                                 {formatCurrency(remaining)}
                                             </Text>
                                         </View>

@@ -54,6 +54,16 @@ export const getCurrencySymbol = (currency?: string, locale = getDeviceLocale())
     return option?.symbol || DEFAULT_CURRENCY;
 };
 
+// For an expense's local currency, which can be any code the user typed;
+// formatCurrencyValue only knows the app's own list and would show it as USD.
+export const formatForeignAmount = (amount: number, currencyCode: string, locale = getDeviceLocale()) => {
+    try {
+        return new Intl.NumberFormat(locale, { style: 'currency', currency: currencyCode }).format(amount);
+    } catch {
+        return `${amount.toLocaleString(locale)} ${currencyCode}`;
+    }
+};
+
 export const formatCurrencyValue = (amount: number, currency?: string, locale = getDeviceLocale()) => {
     const normalizedCurrency = normalizeCurrency(currency);
     const safeAmount = Number.isFinite(amount) ? amount : 0;

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertTriangle, ArrowLeft, Plus, Pencil, Trash2, Users, X, Download } from 'lucide-react-native';
+import { AlertTriangle, ArrowLeft, MoreHorizontal, Plus, Pencil, Users, X } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -128,12 +128,21 @@ export default function TripDashboard() {
 
   const handleExportTrip = async () => {
     if (!trip) return;
-    
+
     try {
       await exportTripToCSV(trip, tripExpenses, categories, currency);
     } catch {
       Alert.alert('Export Failed', 'An error occurred while exporting the trip data.');
     }
+  };
+
+  // Rare actions live behind ⋯ so Delete isn't one tap from Edit. Delete still asks to confirm.
+  const handleMoreActions = () => {
+    Alert.alert(trip.title, undefined, [
+      { text: 'Export as CSV', onPress: () => void handleExportTrip() },
+      { text: 'Delete trip', style: 'destructive', onPress: handleDeleteTrip },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const handleAddMember = () => {
@@ -222,12 +231,19 @@ export default function TripDashboard() {
 
   // Spend per elapsed day, the same figure as "Burn Rate / Day" in the forecast.
   const dailyAverage = forecast?.burnRatePerDay || 0;
+  const budgetLeft = trip.budget - totalSpent;
   const warningColor = theme.category.orange;
+  // riskTone tints backgrounds and borders; riskTextTone is for text and icons on them.
   const riskTone = forecast?.riskLevel === 'risk'
     ? theme.danger
     : forecast?.riskLevel === 'watch'
       ? warningColor
       : theme.success;
+  const riskTextTone = forecast?.riskLevel === 'risk'
+    ? theme.dangerText
+    : forecast?.riskLevel === 'watch'
+      ? warningColor
+      : theme.successText;
   const riskLabel = getBudgetRiskLabel(forecast?.riskLevel || 'safe');
 
   // Simple analytics logic mapping categories to total amounts
@@ -252,9 +268,6 @@ export default function TripDashboard() {
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{trip.title}</Text>
         <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.iconBtn} onPress={handleExportTrip} accessibilityRole="button" accessibilityLabel="Export trip as CSV">
-            <Download color="#fff" size={20} />
-          </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconBtn}
             onPress={() => router.push({ pathname: '/create-trip', params: { tripId: trip.id } })}
@@ -263,8 +276,8 @@ export default function TripDashboard() {
           >
             <Pencil color="#fff" size={20} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtn} onPress={handleDeleteTrip} accessibilityRole="button" accessibilityLabel="Delete trip">
-            <Trash2 color="#fff" size={20} />
+          <TouchableOpacity style={styles.iconBtn} onPress={handleMoreActions} accessibilityRole="button" accessibilityLabel="More trip actions">
+            <MoreHorizontal color="#fff" size={20} />
           </TouchableOpacity>
         </View>
       </View>
@@ -280,183 +293,22 @@ export default function TripDashboard() {
                 <Text style={styles.badgeText}>{formatCurrency(dailyAverage)}/Day</Text>
               </View>
             )}
-            <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-              <Text style={styles.badgeText}>• Forecast: {riskLabel}</Text>
-            </View>
+            {trip.budget > 0 && (
+              <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                <Text style={styles.badgeText}>
+                  {budgetLeft >= 0
+                    ? `${formatCurrency(budgetLeft)} left of ${formatCurrency(trip.budget)}`
+                    : `${formatCurrency(-budgetLeft)} over budget`}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 
         <View style={[styles.scrollContent, { backgroundColor: theme.background }]}>
-          {forecast && (
-            <Card style={[styles.forecastCard, { borderColor: `${riskTone}30`, backgroundColor: `${riskTone}10` }]}>
-              <View style={styles.forecastHeader}>
-                <View>
-                  <Text style={[styles.forecastTitle, { color: theme.text }]}>Smart Budget Forecast</Text>
-                  <Text style={[styles.forecastSubtitle, { color: theme.textMuted }]}>
-                    Day {forecast.elapsedDays} of {forecast.totalDays} tracked
-                  </Text>
-                </View>
-                <View style={[styles.riskBadge, { backgroundColor: `${riskTone}20` }]}>
-                  <Text style={[styles.riskBadgeText, { color: riskTone }]}>{riskLabel}</Text>
-                </View>
-              </View>
-
-              <View style={styles.forecastMetricsRow}>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Projected Total</Text>
-                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
-                    {formatCurrency(forecast.projectedTotal)}
-                  </Text>
-                </View>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>
-                    {forecast.projectedOverrun > 0 ? 'Projected Overrun' : 'Projected Headroom'}
-                  </Text>
-                  <Text style={[styles.forecastMetricValue, { color: forecast.projectedOverrun > 0 ? theme.danger : theme.success }]}>
-                    {formatCurrency(Math.abs(forecast.projectedOverrun))}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.forecastMetricsRow}>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Burn Rate / Day</Text>
-                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
-                    {formatCurrency(forecast.burnRatePerDay)}
-                  </Text>
-                </View>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Recommended Daily Limit</Text>
-                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
-                    {formatCurrency(forecast.recommendedDailyLimit)}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={[styles.riskAlert, { backgroundColor: `${riskTone}18` }]}>
-                <AlertTriangle size={14} color={riskTone} />
-                <Text style={[styles.riskAlertText, { color: riskTone }]}>{getBudgetRiskMessage(forecast, formatCurrency)}</Text>
-              </View>
-            </Card>
-          )}
-
-          <Card style={styles.settlementCard}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.groupTitleRow}>
-                <Users size={18} color={theme.primary} />
-                <Text style={[styles.sectionTitle, { color: theme.text }]}>Group Settlement</Text>
-              </View>
-              <TouchableOpacity
-                style={[styles.groupManageButton, { backgroundColor: theme.primaryLight }]}
-                onPress={() => setIsGroupModalOpen(true)}
-              >
-                <Text style={[styles.groupManageButtonText, { color: theme.primary }]}>Manage</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={[styles.groupSettlementMeta, { color: theme.textMuted }]}>
-              {tripSettlementCount} recorded settlement{tripSettlementCount === 1 ? '' : 's'}
-            </Text>
-
-            {tripSettlements.length > 0 && (
-              <View style={styles.balanceList}>
-                {tripSettlements.map((settlement) => (
-                  <View key={settlement.id} style={[styles.suggestionRow, { borderColor: theme.border }]}>
-                    <View style={styles.suggestionInfo}>
-                      <Text style={[styles.suggestionText, { color: theme.text }]}>
-                        {memberNameById.get(settlement.fromMemberId) || 'Unknown'} paid {memberNameById.get(settlement.toMemberId) || 'Unknown'}
-                      </Text>
-                      <Text style={[styles.suggestionAmount, { color: theme.textMuted }]}>
-                        {formatCurrency(settlement.amount)} · {new Date(settlement.date).toLocaleDateString()}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.settleButton, { backgroundColor: `${theme.danger}16` }]}
-                      onPress={() => handleUndoSettlement(settlement)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Remove this settlement"
-                    >
-                      <Text style={[styles.settleButtonText, { color: theme.danger }]}>Undo</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {(trip.members || []).length === 0 ? (
-              <Text style={[styles.groupEmptyText, { color: theme.textMuted }]}>Add trip members to start split tracking and settle-up suggestions.</Text>
-            ) : (
-              <>
-                <View style={styles.balanceList}>
-                  {settlementSummary.memberBalances.map((memberBalance) => {
-                    const isCreditor = memberBalance.balance > 0;
-                    const isDebtor = memberBalance.balance < 0;
-                    const balanceText = isCreditor
-                      ? `Receives ${formatCurrency(memberBalance.balance)}`
-                      : isDebtor
-                        ? `Owes ${formatCurrency(Math.abs(memberBalance.balance))}`
-                        : 'Settled';
-
-                    return (
-                      <View key={memberBalance.memberId} style={[styles.balanceItem, { borderColor: theme.border }]}>
-                        <Text style={[styles.balanceName, { color: theme.text }]}>{memberBalance.memberName}</Text>
-                        <Text
-                          style={[
-                            styles.balanceValue,
-                            { color: isCreditor ? theme.success : isDebtor ? theme.danger : theme.textMuted },
-                          ]}
-                        >
-                          {balanceText}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
-
-                {settlementSummary.unassignedExpenseCount > 0 && (
-                  <View style={[styles.unassignedNotice, { backgroundColor: `${theme.category.orange}18` }]}>
-                    <AlertTriangle size={14} color={theme.category.orange} />
-                    <Text style={[styles.unassignedNoticeText, { color: theme.category.orange }]}>
-                      {settlementSummary.unassignedExpenseCount} expense{settlementSummary.unassignedExpenseCount === 1 ? '' : 's'} missing split info.
-                    </Text>
-                  </View>
-                )}
-
-                <View style={styles.suggestionSection}>
-                  <Text style={[styles.suggestionTitle, { color: theme.text }]}>Settle Suggestions</Text>
-                  {settlementSummary.suggestions.length === 0 ? (
-                    <Text style={[styles.suggestionEmptyText, { color: theme.textMuted }]}>Everyone is settled up.</Text>
-                  ) : (
-                    settlementSummary.suggestions.map((suggestion, index) => (
-                      <View key={`${suggestion.fromMemberId}-${suggestion.toMemberId}-${index}`} style={[styles.suggestionRow, { borderColor: theme.border }]}>
-                        <View style={styles.suggestionInfo}>
-                          <Text style={[styles.suggestionText, { color: theme.text }]}>
-                            {suggestion.fromMemberName} pays {suggestion.toMemberName}
-                          </Text>
-                          <Text style={[styles.suggestionAmount, { color: theme.textMuted }]}>{formatCurrency(suggestion.amount)}</Text>
-                        </View>
-                        <TouchableOpacity
-                          style={[styles.settleButton, { backgroundColor: theme.primaryLight }]}
-                          onPress={() => handleSettleSuggestion(suggestion)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Record that ${suggestion.fromMemberName} paid ${suggestion.toMemberName}`}
-                        >
-                          <Text style={[styles.settleButtonText, { color: theme.primary }]}>Settle</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ))
-                  )}
-                </View>
-              </>
-            )}
-          </Card>
-
           <Card style={styles.analyticsCard}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Analytics</Text>
-              <TouchableOpacity style={[styles.filterBadge, { backgroundColor: theme.primaryLight }]}>
-                <Text style={[styles.filterText, { color: theme.primary }]}>This Trip</Text>
-              </TouchableOpacity>
             </View>
 
             <View style={styles.chartContainer}>
@@ -534,13 +386,187 @@ export default function TripDashboard() {
                       <Text style={[styles.activityTitle, { color: theme.text }]}>{item.title}</Text>
                       <Text style={[styles.activityDate, { color: theme.textMuted }]}>{formatDisplayDate(item.date)}</Text>
                     </View>
-                    <Text style={[styles.activityAmount, { color: isRefund ? theme.success : theme.text }]}>
+                    <Text style={[styles.activityAmount, { color: isRefund ? theme.successText : theme.text }]}>
                       {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
                     </Text>
                   </Card>
                 </TouchableOpacity>
               )
             })
+          )}
+
+          {forecast && (
+            <Card style={[styles.forecastCard, { borderColor: `${riskTone}30`, backgroundColor: `${riskTone}10` }]}>
+              <View style={styles.forecastHeader}>
+                <View>
+                  <Text style={[styles.forecastTitle, { color: theme.text }]}>Smart Budget Forecast</Text>
+                  <Text style={[styles.forecastSubtitle, { color: theme.textMuted }]}>
+                    Day {forecast.elapsedDays} of {forecast.totalDays} tracked
+                  </Text>
+                </View>
+                <View style={[styles.riskBadge, { backgroundColor: `${riskTone}20` }]}>
+                  <Text style={[styles.riskBadgeText, { color: riskTextTone }]}>{riskLabel}</Text>
+                </View>
+              </View>
+
+              <View style={styles.forecastMetricsRow}>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Projected Total</Text>
+                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
+                    {formatCurrency(forecast.projectedTotal)}
+                  </Text>
+                </View>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>
+                    {forecast.projectedOverrun > 0 ? 'Projected Overrun' : 'Projected Headroom'}
+                  </Text>
+                  <Text style={[styles.forecastMetricValue, { color: forecast.projectedOverrun > 0 ? theme.dangerText : theme.successText }]}>
+                    {formatCurrency(Math.abs(forecast.projectedOverrun))}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.forecastMetricsRow}>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Burn Rate / Day</Text>
+                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
+                    {formatCurrency(forecast.burnRatePerDay)}
+                  </Text>
+                </View>
+                <View style={styles.forecastMetric}>
+                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Recommended Daily Limit</Text>
+                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
+                    {formatCurrency(forecast.recommendedDailyLimit)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.riskAlert, { backgroundColor: `${riskTone}18` }]}>
+                <AlertTriangle size={14} color={riskTextTone} />
+                <Text style={[styles.riskAlertText, { color: riskTextTone }]}>{getBudgetRiskMessage(forecast, formatCurrency)}</Text>
+              </View>
+            </Card>
+          )}
+
+          {/* A solo trip gets one line instead of an empty settlement card. Without
+              members there can be no settlements, since removing a member that one
+              references is refused. */}
+          {(trip.members || []).length === 0 ? (
+            <TouchableOpacity
+              style={styles.addMembersLink}
+              onPress={() => setIsGroupModalOpen(true)}
+              accessibilityRole="button"
+            >
+              <Users size={18} color={theme.primaryText} />
+              <Text style={[styles.addMembersLinkText, { color: theme.primaryText }]}>Splitting costs? Add members</Text>
+            </TouchableOpacity>
+          ) : (
+          <Card style={styles.settlementCard}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.groupTitleRow}>
+                <Users size={18} color={theme.primary} />
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>Group Settlement</Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.groupManageButton, { backgroundColor: theme.primaryLight }]}
+                onPress={() => setIsGroupModalOpen(true)}
+              >
+                <Text style={[styles.groupManageButtonText, { color: theme.primaryText }]}>Manage</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.groupSettlementMeta, { color: theme.textMuted }]}>
+              {tripSettlementCount} recorded settlement{tripSettlementCount === 1 ? '' : 's'}
+            </Text>
+
+            {tripSettlements.length > 0 && (
+              <View style={styles.balanceList}>
+                {tripSettlements.map((settlement) => (
+                  <View key={settlement.id} style={[styles.suggestionRow, { borderColor: theme.border }]}>
+                    <View style={styles.suggestionInfo}>
+                      <Text style={[styles.suggestionText, { color: theme.text }]}>
+                        {memberNameById.get(settlement.fromMemberId) || 'Unknown'} paid {memberNameById.get(settlement.toMemberId) || 'Unknown'}
+                      </Text>
+                      <Text style={[styles.suggestionAmount, { color: theme.textMuted }]}>
+                        {formatCurrency(settlement.amount)} · {new Date(settlement.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.settleButton, { backgroundColor: `${theme.danger}16` }]}
+                      onPress={() => handleUndoSettlement(settlement)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove this settlement"
+                    >
+                      <Text style={[styles.settleButtonText, { color: theme.dangerText }]}>Undo</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <>
+                <View style={styles.balanceList}>
+                  {settlementSummary.memberBalances.map((memberBalance) => {
+                    const isCreditor = memberBalance.balance > 0;
+                    const isDebtor = memberBalance.balance < 0;
+                    const balanceText = isCreditor
+                      ? `Receives ${formatCurrency(memberBalance.balance)}`
+                      : isDebtor
+                        ? `Owes ${formatCurrency(Math.abs(memberBalance.balance))}`
+                        : 'Settled';
+
+                    return (
+                      <View key={memberBalance.memberId} style={[styles.balanceItem, { borderColor: theme.border }]}>
+                        <Text style={[styles.balanceName, { color: theme.text }]}>{memberBalance.memberName}</Text>
+                        <Text
+                          style={[
+                            styles.balanceValue,
+                            { color: isCreditor ? theme.successText : isDebtor ? theme.dangerText : theme.textMuted },
+                          ]}
+                        >
+                          {balanceText}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                {settlementSummary.unassignedExpenseCount > 0 && (
+                  <View style={[styles.unassignedNotice, { backgroundColor: `${theme.category.orange}18` }]}>
+                    <AlertTriangle size={14} color={theme.category.orange} />
+                    <Text style={[styles.unassignedNoticeText, { color: theme.category.orange }]}>
+                      {settlementSummary.unassignedExpenseCount} expense{settlementSummary.unassignedExpenseCount === 1 ? '' : 's'} missing split info.
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.suggestionSection}>
+                  <Text style={[styles.suggestionTitle, { color: theme.text }]}>Settle Suggestions</Text>
+                  {settlementSummary.suggestions.length === 0 ? (
+                    <Text style={[styles.suggestionEmptyText, { color: theme.textMuted }]}>Everyone is settled up.</Text>
+                  ) : (
+                    settlementSummary.suggestions.map((suggestion, index) => (
+                      <View key={`${suggestion.fromMemberId}-${suggestion.toMemberId}-${index}`} style={[styles.suggestionRow, { borderColor: theme.border }]}>
+                        <View style={styles.suggestionInfo}>
+                          <Text style={[styles.suggestionText, { color: theme.text }]}>
+                            {suggestion.fromMemberName} pays {suggestion.toMemberName}
+                          </Text>
+                          <Text style={[styles.suggestionAmount, { color: theme.textMuted }]}>{formatCurrency(suggestion.amount)}</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[styles.settleButton, { backgroundColor: theme.primaryLight }]}
+                          onPress={() => handleSettleSuggestion(suggestion)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Record that ${suggestion.fromMemberName} paid ${suggestion.toMemberName}`}
+                        >
+                          <Text style={[styles.settleButtonText, { color: theme.primaryText }]}>Settle</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))
+                  )}
+                </View>
+            </>
+          </Card>
           )}
 
         </View>
@@ -562,7 +588,7 @@ export default function TripDashboard() {
                 accessibilityRole="button"
                 accessibilityLabel="Close members"
               >
-                <X size={16} color={theme.primary} />
+                <X size={16} color={theme.primaryText} />
               </TouchableOpacity>
             </View>
 
@@ -590,7 +616,7 @@ export default function TripDashboard() {
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${member.name}`}
                     >
-                      <Text style={[styles.groupRemoveButtonText, { color: theme.danger }]}>Remove</Text>
+                      <Text style={[styles.groupRemoveButtonText, { color: theme.dangerText }]}>Remove</Text>
                     </TouchableOpacity>
                   </View>
                 ))
@@ -663,7 +689,10 @@ const styles = StyleSheet.create({
   },
   badgeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: Sizing.sm,
+    paddingHorizontal: Sizing.lg,
   },
   badge: {
     paddingHorizontal: 16,
@@ -929,13 +958,16 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
   },
-  filterBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: Border.pill,
+  addMembersLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: Sizing.sm,
+    paddingVertical: Sizing.sm,
+    marginBottom: Sizing.md,
   },
-  filterText: {
-    fontSize: 12,
+  addMembersLinkText: {
+    fontSize: 14,
     fontWeight: '600',
   },
   chartContainer: {

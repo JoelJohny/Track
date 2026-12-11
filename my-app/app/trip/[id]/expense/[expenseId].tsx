@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, Dimensions, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, CalendarDays, Eye, File as FileIcon, FileImage, FileText, Pencil, Tag, Users, X } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Eye, File as FileIcon, FileImage, FileText, Hash, Pencil, Split, Tag, Trash2, Users, X } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { Image } from 'expo-image';
@@ -11,9 +11,9 @@ import { Border, Colors, Sizing } from '../../../../constants/theme';
 import { Card } from '../../../../components/Card';
 import { useColorScheme } from '../../../../hooks/use-color-scheme';
 import { useTripStore } from '../../../../store/useTripStore';
-import type { ExpenseAttachment } from '../../../../store/types';
+import type { Expense, ExpenseAttachment } from '../../../../store/types';
 import { getCategoryIconByName } from '../../../../utils/categoryIcons';
-import { formatCurrencyValue } from '../../../../utils/currency';
+import { formatCurrencyValue, formatForeignAmount } from '../../../../utils/currency';
 import { formatDisplayDate } from '../../../../utils/date';
 import { resolveStoredFileUri } from '../../../../utils/files';
 
@@ -94,9 +94,15 @@ export default function ExpenseDetailsScreen() {
     const expenses = useTripStore((state) => state.expenses);
     const categories = useTripStore((state) => state.categories);
     const currency = useTripStore((state) => state.currency);
+    const deleteExpense = useTripStore((state) => state.deleteExpense);
+    // A ref, not state: a second Delete confirmation queued before the next render
+    // would otherwise call back() twice and leave the trip too.
+    const isDeletingRef = useRef(false);
+    const [deletedExpense, setDeletedExpense] = useState<Expense | null>(null);
 
     const trip = trips.find((item) => item.id === tripId);
-    const expense = expenses.find((item) => item.id === selectedExpenseId && item.tripId === tripId);
+    // While the screen slides away after Delete, keep showing the expense rather than "Expense not found".
+    const expense = expenses.find((item) => item.id === selectedExpenseId && item.tripId === tripId) ?? deletedExpense;
 
     if (!trip || !expense) {
         return (
@@ -147,6 +153,29 @@ export default function ExpenseDetailsScreen() {
         }
     };
 
+    const handleDeleteExpense = () => {
+        Alert.alert(
+            'Delete expense?',
+            `Remove "${expense.title}" from this trip?`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: () => {
+                        if (isDeletingRef.current) {
+                            return;
+                        }
+                        isDeletingRef.current = true;
+                        setDeletedExpense(expense);
+                        router.back();
+                        deleteExpense(expense.id);
+                    },
+                },
+            ]
+        );
+    };
+
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
             <View style={styles.header}>
@@ -168,7 +197,7 @@ export default function ExpenseDetailsScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Edit expense"
                 >
-                    <Pencil color={theme.primary} size={18} />
+                    <Pencil color={theme.primaryText} size={18} />
                 </TouchableOpacity>
             </View>
 
@@ -185,12 +214,12 @@ export default function ExpenseDetailsScreen() {
                     </View>
 
                     <View>
-                        <Text style={[styles.amount, { color: isRefund ? theme.success : theme.text }]}>
+                        <Text style={[styles.amount, { color: isRefund ? theme.successText : theme.text }]}>
                             {isRefund ? '+' : '-'}{signedAmount}
                         </Text>
                         {!!expense.localCurrency && !!expense.localAmount && (
                             <Text style={{ fontSize: 13, color: theme.textMuted, marginTop: 4, fontWeight: '500' }}>
-                                {expense.localAmount} {expense.localCurrency}
+                                {formatForeignAmount(expense.localAmount, expense.localCurrency)}
                                 {expense.exchangeRate ? ` (1 ${expense.localCurrency} = ${expense.exchangeRate} ${currency})` : ''}
                             </Text>
                         )}
@@ -215,13 +244,13 @@ export default function ExpenseDetailsScreen() {
                         )}
                         {!!splitSummaryText && (
                             <View style={styles.metaRow}>
-                                <Text style={{ color: theme.icon, fontSize: 16, fontWeight: '700' }}>=</Text>
-                                <Text style={[styles.metaText, { color: theme.textMuted }]}>Split: {splitSummaryText}</Text>
+                                <Split color={theme.icon} size={16} />
+                                <Text style={[styles.metaText, styles.metaTextWrap, { color: theme.textMuted }]}>Split: {splitSummaryText}</Text>
                             </View>
                         )}
                         {!!expense.tags && expense.tags.length > 0 && (
                             <View style={styles.metaRow}>
-                                <Text style={{ color: theme.icon, fontSize: 16, fontWeight: '700' }}>#</Text>
+                                <Hash color={theme.icon} size={16} />
                                 <Text style={[styles.metaText, { color: theme.textMuted }]}>{expense.tags.join(', ')}</Text>
                             </View>
                         )}
@@ -266,7 +295,7 @@ export default function ExpenseDetailsScreen() {
                                             {isImageAttachment(attachment) ? (
                                                 <Image source={{ uri: resolveStoredFileUri(attachment.uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                                             ) : (
-                                                <Icon color={theme.primary} size={16} />
+                                                <Icon color={theme.primaryText} size={16} />
                                             )}
                                         </View>
                                         <View style={styles.attachmentInfo}>
@@ -285,8 +314,8 @@ export default function ExpenseDetailsScreen() {
                                             accessibilityRole="button"
                                             accessibilityLabel={`View ${attachment.name}`}
                                         >
-                                            <Eye color={theme.primary} size={14} />
-                                            <Text style={[styles.viewButtonText, { color: theme.primary }]}>View</Text>
+                                            <Eye color={theme.primaryText} size={14} />
+                                            <Text style={[styles.viewButtonText, { color: theme.primaryText }]}>View</Text>
                                         </TouchableOpacity>
                                     </View>
                                 );
@@ -294,6 +323,16 @@ export default function ExpenseDetailsScreen() {
                         </View>
                     )}
                 </Card>
+
+                <TouchableOpacity
+                    style={[styles.deleteButton, { borderColor: theme.dangerText }]}
+                    onPress={handleDeleteExpense}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                >
+                    <Trash2 color={theme.dangerText} size={18} />
+                    <Text style={[styles.deleteButtonText, { color: theme.dangerText }]}>Delete expense</Text>
+                </TouchableOpacity>
             </ScrollView>
 
             <Modal animationType="fade" transparent visible={!!selectedFileUri} onRequestClose={() => setSelectedFileUri(null)}>
@@ -400,6 +439,10 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: '500',
     },
+    // The split line can run to two lines; keep it beside its icon instead of off screen.
+    metaTextWrap: {
+        flex: 1,
+    },
     sectionCard: {
         gap: Sizing.sm,
     },
@@ -464,6 +507,19 @@ const styles = StyleSheet.create({
     viewButtonText: {
         fontSize: 12,
         fontWeight: '700',
+    },
+    deleteButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: Sizing.sm,
+        height: 48,
+        borderRadius: Border.pill,
+        borderWidth: 1.5,
+    },
+    deleteButtonText: {
+        fontSize: 16,
+        fontWeight: '600',
     },
     emptyState: {
         flex: 1,

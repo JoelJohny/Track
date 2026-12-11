@@ -1,4 +1,4 @@
-import { addDaysToKey, differenceInDays, parseDateKey, toDateKey } from '../date';
+import { addDaysToKey, differenceInDays, formatDateRange, formatDisplayDate, parseDateKey, toDateKey } from '../date';
 
 describe('toDateKey', () => {
   it('keeps a date key unchanged', () => {
@@ -54,5 +54,43 @@ describe('addDaysToKey', () => {
   it('rolls over months and years', () => {
     expect(addDaysToKey('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDaysToKey('2026-03-01', -1)).toBe('2026-02-28');
+  });
+});
+
+// Node puts thin spaces around the range dash; compare on plain spaces.
+const plain = (text: string) => text.replace(/\s+/g, ' ');
+
+describe('formatDisplayDate', () => {
+  it('writes the month as a word by default', () => {
+    expect(plain(formatDisplayDate('2026-12-08', undefined, 'en-US'))).toBe('Dec 8, 2026');
+  });
+
+  it('returns an empty string for an invalid key', () => {
+    expect(formatDisplayDate('not a date', undefined, 'en-US')).toBe('');
+  });
+});
+
+describe('formatDateRange', () => {
+  it('shares the month and year inside one month', () => {
+    expect(plain(formatDateRange('2026-12-08', '2026-12-15', 'en-US'))).toBe('Dec 8 – 15, 2026');
+  });
+
+  it('writes both years when a trip crosses New Year', () => {
+    expect(plain(formatDateRange('2026-12-30', '2027-01-02', 'en-US'))).toBe('Dec 30, 2026 – Jan 2, 2027');
+  });
+
+  describe('without Intl formatRange (Hermes)', () => {
+    const original = Intl.DateTimeFormat.prototype.formatRange;
+    beforeAll(() => {
+      Object.defineProperty(Intl.DateTimeFormat.prototype, 'formatRange', { value: undefined, configurable: true, writable: true });
+    });
+    afterAll(() => {
+      Object.defineProperty(Intl.DateTimeFormat.prototype, 'formatRange', { value: original, configurable: true, writable: true });
+    });
+
+    it('falls back to two dates, dropping the first year when both match', () => {
+      expect(plain(formatDateRange('2026-12-08', '2026-12-15', 'en-US'))).toBe('Dec 8 – Dec 15, 2026');
+      expect(plain(formatDateRange('2026-12-30', '2027-01-02', 'en-US'))).toBe('Dec 30, 2026 – Jan 2, 2027');
+    });
   });
 });

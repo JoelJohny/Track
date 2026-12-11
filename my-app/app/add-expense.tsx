@@ -16,10 +16,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlignLeft,
-  ArrowLeft,
   Calendar,
   Check,
+  ChevronDown,
+  ChevronUp,
+  Repeat,
   Tag,
+  Users,
   X,
 } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -211,6 +214,8 @@ export default function AddExpenseScreen() {
   // State updates are batched, so `isSubmitting` can't stop a second tap that
   // lands before the next render (a duplicate expense plus a double back()).
   const isSavingRef = useRef(false);
+  const [isSplitOpen, setIsSplitOpen] = useState(false);
+  const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [selectedFileUri, setSelectedFileUri] = useState<{ uri: string; type: 'image' | 'pdf' } | null>(null);
@@ -286,6 +291,17 @@ export default function AddExpenseScreen() {
     !isSplitActive
     || (groupMemberIdSet.has(selectedPayerId) && selectedSplitMemberIds.some((memberId) => groupMemberIdSet.has(memberId)));
   const canSubmit = hasRequiredAmount && !!selectedCategory && hasValidGroupSelection && hasValidSplitAmounts && !isSubmitting && !isAddingAttachment;
+  const isSplitValid = hasValidGroupSelection && hasValidSplitAmounts;
+  const splitPayerName = groupMembers.find((member) => member.id === selectedPayerId)?.name;
+  const splitMemberCount = selectedSplitMemberIds.filter((memberId) => groupMemberIdSet.has(memberId)).length;
+  // Shown on the folded Group split row, so a split that blocks Save is visible without opening it.
+  const splitSummary = !isSplitEnabled
+    ? 'Not split'
+    : !hasValidGroupSelection
+      ? 'Choose who paid and who shares'
+      : !hasValidSplitAmounts
+        ? "Custom amounts don't add up yet"
+        : `${splitPayerName} paid · ${splitMode === 'equal' ? 'split equally' : 'custom split'} between ${splitMemberCount}`;
   
   const currencySymbol = useMemo(() => getCurrencySymbol(currency), [currency]);
 
@@ -936,9 +952,9 @@ export default function AddExpenseScreen() {
             style={styles.backBtn}
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel="Close"
           >
-            <ArrowLeft color={theme.text} size={24} />
+            <X color={theme.text} size={24} />
           </TouchableOpacity>
         </View>
         <View style={styles.notFound}>
@@ -963,7 +979,7 @@ export default function AddExpenseScreen() {
           accessibilityRole="button"
           accessibilityLabel="Close"
         >
-          <ArrowLeft color={theme.text} size={24} />
+          <X color={theme.text} size={24} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.text }]}>
           {isEditing ? 'Edit Expense' : 'Add Expense'}
@@ -988,7 +1004,7 @@ export default function AddExpenseScreen() {
                 <Text style={[styles.typeButtonText, { color: entryType === 'expense' ? '#fff' : theme.textMuted }]}>Expense</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.typeButton, entryType === 'refund' && { backgroundColor: theme.success }]}
+                style={[styles.typeButton, entryType === 'refund' && { backgroundColor: theme.successSolid }]}
                 onPress={() => setEntryType('refund')}
                 disabled={isSubmitting || isAddingAttachment}
               >
@@ -998,7 +1014,7 @@ export default function AddExpenseScreen() {
 
             <View style={[styles.amountInputContainer, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <View style={[styles.signChip, { backgroundColor: entryType === 'refund' ? `${theme.success}20` : theme.primaryLight }]}>
-                <Text style={[styles.signChipText, { color: entryType === 'refund' ? theme.success : theme.primary }]}>
+                <Text style={[styles.signChipText, { color: entryType === 'refund' ? theme.successText : theme.primaryText }]}>
                   {entryType === 'refund' ? '+' : '-'}
                 </Text>
               </View>
@@ -1014,7 +1030,7 @@ export default function AddExpenseScreen() {
                 editable={!isSubmitting && !isAddingAttachment && !isMultiCurrency}
               />
               <View style={[styles.currencySelect, { backgroundColor: theme.primaryLight }]}>
-                <Text style={[styles.currencyCode, { color: theme.primary }]}>{currency}</Text>
+                <Text style={[styles.currencyCode, { color: theme.primaryText }]}>{currency}</Text>
               </View>
             </View>
 
@@ -1039,42 +1055,8 @@ export default function AddExpenseScreen() {
             />
           </View>
 
-          <TemplateSelector
-            templateName={templateName}
-            onTemplateNameChange={setTemplateName}
-            onSaveTemplate={handleSaveTemplate}
-            templates={templateList}
-            categories={categories}
-            activeTemplateId={activeTemplateId}
-            onApplyTemplate={handleApplyTemplate}
-            onDeleteTemplate={handleDeleteTemplate}
-            currencySymbol={currencySymbol}
-            disabled={isSubmitting || isAddingAttachment}
-          />
-
-          <SplitExpenseManager
-            groupMembers={groupMembers}
-            isSplitEnabled={isSplitEnabled}
-            onToggleSplitEnabled={setIsSplitEnabled}
-            selectedPayerId={selectedPayerId}
-            selectedSplitMemberIds={selectedSplitMemberIds}
-            splitMode={splitMode}
-            customSplitAmounts={customSplitAmounts}
-            splitPreviewBaseAmount={splitPreviewBaseAmount}
-            customSplitTotalMinorUnits={customSplitTotalMinorUnits}
-            customSplitDeltaMinorUnits={customSplitDeltaMinorUnits}
-            currencySymbol={currencySymbol}
-            onPayerChange={setSelectedPayerId}
-            onToggleSplitMember={handleToggleSplitMember}
-            onSelectAllSplitMembers={handleSelectAllSplitMembers}
-            onSplitModeChange={handleSplitModeChange}
-            onCustomSplitAmountChange={handleCustomSplitAmountChange}
-            onAutoFillCustomSplit={handleAutoFillCustomSplit}
-            disabled={isSubmitting || isAddingAttachment}
-          />
-
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>CATEGORY</Text>
+            <Text style={[styles.label, { color: theme.text }]}>Category</Text>
           </View>
 
           <View style={styles.categoryGrid}>
@@ -1109,14 +1091,15 @@ export default function AddExpenseScreen() {
 
           <TouchableOpacity
             style={[styles.browseBtn, { backgroundColor: theme.primaryLight }]}
-            onPress={() => router.push('/select-category')}
+            onPress={() => router.push({ pathname: '/select-category', params: { selectedId: selectedCategory } })}
             disabled={isSubmitting || isAddingAttachment}
           >
-            <AlignLeft color={theme.primary} size={20} />
-            <Text style={[styles.browseBtnText, { color: theme.primary }]}>Browse All Categories</Text>
+            <AlignLeft color={theme.primaryText} size={20} />
+            <Text style={[styles.browseBtnText, { color: theme.primaryText }]}>Browse All Categories</Text>
           </TouchableOpacity>
 
-          {currentCategory && (
+          {/* Only for a category picked from Browse All; one of the four above is already highlighted. */}
+          {currentCategory && !quickCategories.some((category) => category.id === currentCategory.id) && (
             <View
               style={[
                 styles.selectedCategoryBanner,
@@ -1142,7 +1125,7 @@ export default function AddExpenseScreen() {
 
           <View style={styles.formSection}>
             <Input
-              label="MERCHANT"
+              label="Merchant"
               placeholder="Starbucks, Uber, etc."
               value={title}
               onChangeText={setTitle}
@@ -1172,7 +1155,7 @@ export default function AddExpenseScreen() {
             </View>
 
             <Input
-              label="NOTE"
+              label="Note"
               placeholder="Add a description..."
               value={note}
               onChangeText={setNote}
@@ -1181,8 +1164,8 @@ export default function AddExpenseScreen() {
             />
 
             <Input
-              label="TAGS"
-              placeholder="e.g. split-john, dinner"
+              label="Tags"
+              placeholder="e.g. dinner, museum"
               value={tagsText}
               onChangeText={setTagsText}
               leftIcon={<Tag color={theme.icon} size={20} />}
@@ -1198,6 +1181,86 @@ export default function AddExpenseScreen() {
               isAddingAttachment={isAddingAttachment}
               disabled={isSubmitting || isAddingAttachment}
             />
+
+            {/* Used less often, so folded at the end; the fields filled every time come first. */}
+            <View style={styles.extraSections}>
+              {groupMembers.length > 0 && (
+                <>
+                  <TouchableOpacity
+                    style={[styles.extraRow, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                    onPress={() => setIsSplitOpen((open) => !open)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isSplitOpen }}
+                  >
+                    <Users color={theme.primary} size={20} />
+                    <View style={styles.extraRowText}>
+                      <Text style={[styles.extraRowTitle, { color: theme.text }]}>Group split</Text>
+                      <Text
+                        style={[styles.extraRowSubtitle, { color: isSplitValid ? theme.textMuted : theme.dangerText }]}
+                        numberOfLines={1}
+                      >
+                        {splitSummary}
+                      </Text>
+                    </View>
+                    {isSplitOpen ? <ChevronUp color={theme.icon} size={20} /> : <ChevronDown color={theme.icon} size={20} />}
+                  </TouchableOpacity>
+                  {isSplitOpen && (
+                    <SplitExpenseManager
+                      groupMembers={groupMembers}
+                      isSplitEnabled={isSplitEnabled}
+                      onToggleSplitEnabled={setIsSplitEnabled}
+                      selectedPayerId={selectedPayerId}
+                      selectedSplitMemberIds={selectedSplitMemberIds}
+                      splitMode={splitMode}
+                      customSplitAmounts={customSplitAmounts}
+                      splitPreviewBaseAmount={splitPreviewBaseAmount}
+                      customSplitTotalMinorUnits={customSplitTotalMinorUnits}
+                      customSplitDeltaMinorUnits={customSplitDeltaMinorUnits}
+                      currencySymbol={currencySymbol}
+                      onPayerChange={setSelectedPayerId}
+                      onToggleSplitMember={handleToggleSplitMember}
+                      onSelectAllSplitMembers={handleSelectAllSplitMembers}
+                      onSplitModeChange={handleSplitModeChange}
+                      onCustomSplitAmountChange={handleCustomSplitAmountChange}
+                      onAutoFillCustomSplit={handleAutoFillCustomSplit}
+                      disabled={isSubmitting || isAddingAttachment}
+                    />
+                  )}
+                </>
+              )}
+
+              <TouchableOpacity
+                style={[styles.extraRow, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                onPress={() => setIsTemplatesOpen((open) => !open)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isTemplatesOpen }}
+              >
+                <Repeat color={theme.primary} size={20} />
+                <View style={styles.extraRowText}>
+                  <Text style={[styles.extraRowTitle, { color: theme.text }]}>Templates</Text>
+                  <Text style={[styles.extraRowSubtitle, { color: theme.textMuted }]} numberOfLines={1}>
+                    {templateList.length > 0
+                      ? `Use one of ${templateList.length} saved, or save this expense`
+                      : 'Save this expense as a template'}
+                  </Text>
+                </View>
+                {isTemplatesOpen ? <ChevronUp color={theme.icon} size={20} /> : <ChevronDown color={theme.icon} size={20} />}
+              </TouchableOpacity>
+              {isTemplatesOpen && (
+                <TemplateSelector
+                  templateName={templateName}
+                  onTemplateNameChange={setTemplateName}
+                  onSaveTemplate={handleSaveTemplate}
+                  templates={templateList}
+                  categories={categories}
+                  activeTemplateId={activeTemplateId}
+                  onApplyTemplate={handleApplyTemplate}
+                  onDeleteTemplate={handleDeleteTemplate}
+                  currencySymbol={currencySymbol}
+                  disabled={isSubmitting || isAddingAttachment}
+                />
+              )}
+            </View>
           </View>
         </ScrollView>
 
@@ -1222,8 +1285,8 @@ export default function AddExpenseScreen() {
                 onPress={() => setIsCalendarOpen(false)}
                 disabled={isSubmitting || isAddingAttachment}
               >
-                <Check size={16} color={theme.primary} />
-                <Text style={[styles.doneText, { color: theme.primary }]}>Done</Text>
+                <Check size={16} color={theme.primaryText} />
+                <Text style={[styles.doneText, { color: theme.primaryText }]}>Done</Text>
               </TouchableOpacity>
             </View>
 
@@ -1602,13 +1665,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   sectionHeader: {
-    marginBottom: Sizing.md,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1,
-    color: '#64748B',
+    marginBottom: Sizing.sm,
   },
   categoryGrid: {
     flexDirection: 'row',
@@ -1656,7 +1713,7 @@ const styles = StyleSheet.create({
     paddingVertical: Sizing.sm,
     borderRadius: Border.md,
     borderWidth: 1,
-    marginBottom: Sizing.xl,
+    marginBottom: Sizing.md,
     gap: Sizing.sm,
   },
   selectedCatIcon: {
@@ -1677,7 +1734,32 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   formSection: {
+    marginTop: Sizing.md,
     gap: Sizing.md,
+  },
+  extraSections: {
+    marginTop: Sizing.sm,
+    gap: Sizing.sm,
+  },
+  extraRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: Border.md,
+    paddingVertical: 14,
+    paddingHorizontal: Sizing.md,
+  },
+  extraRowText: {
+    flex: 1,
+    gap: 2,
+  },
+  extraRowTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  extraRowSubtitle: {
+    fontSize: 12,
   },
   label: {
     fontSize: 14,

@@ -35,14 +35,11 @@ export function TemplateSelector({
   const theme = Colors[colorScheme];
 
   return (
+    // The folded "Templates" row in add-expense is this section's heading.
     <View style={styles.sectionContainer}>
-      <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>RECURRING TEMPLATES</Text>
-      </View>
-
       <View style={styles.templateComposer}>
         <Input
-          label="TEMPLATE NAME"
+          label="Template name"
           placeholder="Coffee run, Daily commute"
           value={templateName}
           onChangeText={onTemplateNameChange}
@@ -135,16 +132,7 @@ export function TemplateSelector({
 
 const styles = StyleSheet.create({
   sectionContainer: {
-    marginTop: 0,
-  },
-  sectionHeader: {
-    marginBottom: Sizing.md,
-    paddingHorizontal: Sizing.md,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
+    marginTop: Sizing.xs,
   },
   templateComposer: {
     marginBottom: Sizing.md,

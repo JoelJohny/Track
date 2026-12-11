@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
-import { Home, FileText, PieChart, User } from 'lucide-react-native';
+import { Home, FileText, PieChart, Settings } from 'lucide-react-native';
 
 import { Colors, Shadows } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
@@ -46,15 +46,15 @@ export default function TabLayout() {
       <Tabs.Screen
         name="stats"
         options={{
-          title: 'Expenses',
+          title: 'Stats',
           tabBarIcon: ({ color, size }) => <PieChart size={size || 24} color={color} strokeWidth={2.5} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
-          tabBarIcon: ({ color, size }) => <User size={size || 24} color={color} strokeWidth={2.5} />,
+          title: 'Settings',
+          tabBarIcon: ({ color, size }) => <Settings size={size || 24} color={color} strokeWidth={2.5} />,
         }}
       />
     </Tabs>

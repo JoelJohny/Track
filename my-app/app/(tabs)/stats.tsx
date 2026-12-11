@@ -1,15 +1,18 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PieChart } from 'lucide-react-native';
 
-import { Colors, Sizing } from '../../constants/theme';
+import { Colors, Sizing, Border } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { formatCurrencyValue } from '../../utils/currency';
 import { differenceInDays } from '../../utils/date';
+import { getTripStatus, sortTripsByDate } from '../../utils/tripStatus';
+
+const ALL_TRIPS = 'all';
 
 export default function StatsTab() {
     const colorScheme = useColorScheme() ?? 'light';
@@ -25,19 +28,31 @@ export default function StatsTab() {
         return formatCurrencyValue(amount, currency);
     };
 
+    const orderedTrips = useMemo(() => sortTripsByDate(trips, today), [trips, today]);
+    // Opens on the trip you are on (else all trips) until you pick a chip; a picked
+    // trip that gets deleted falls back to that default.
+    const [pickedTripId, setPickedTripId] = useState<string | null>(null);
+    const defaultTripId = orderedTrips.find((trip) => getTripStatus(trip, today) === 'Active')?.id ?? ALL_TRIPS;
+    const selectedTripId = pickedTripId && (pickedTripId === ALL_TRIPS || trips.some((trip) => trip.id === pickedTripId))
+        ? pickedTripId
+        : defaultTripId;
+    const isAllTrips = selectedTripId === ALL_TRIPS;
+
     const stats = useMemo(() => {
-        const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-        const totalBudget = trips.reduce((sum, trip) => sum + trip.budget, 0);
+        const scopedTrips = isAllTrips ? trips : trips.filter((trip) => trip.id === selectedTripId);
+        const scopedExpenses = isAllTrips ? expenses : expenses.filter((expense) => expense.tripId === selectedTripId);
+        const totalSpent = scopedExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+        const totalBudget = scopedTrips.reduce((sum, trip) => sum + trip.budget, 0);
 
         // Only trips that have started count, and only their elapsed days: an
         // upcoming 30-day trip used to divide the average by 30 days of nothing.
-        const startedTrips = trips.filter((trip) => trip.startDate <= today);
+        const startedTrips = scopedTrips.filter((trip) => trip.startDate <= today);
         const startedTripIds = new Set(startedTrips.map((trip) => trip.id));
         const elapsedDays = startedTrips.reduce((sum, trip) => {
             const lastCountedDay = trip.endDate < today ? trip.endDate : today;
             return sum + differenceInDays(lastCountedDay, trip.startDate) + 1;
         }, 0);
-        const startedTripSpent = expenses
+        const startedTripSpent = scopedExpenses
             .filter((expense) => startedTripIds.has(expense.tripId))
             .reduce((sum, expense) => sum + expense.amount, 0);
         const averageExpense = elapsedDays > 0 ? startedTripSpent / elapsedDays : 0;
@@ -47,7 +62,7 @@ export default function StatsTab() {
                 id: category.id,
                 name: category.name,
                 color: category.color,
-                amount: expenses
+                amount: scopedExpenses
                     .filter((expense) => expense.categoryId === category.id)
                     .reduce((sum, expense) => sum + expense.amount, 0),
             }))
@@ -69,13 +84,47 @@ export default function StatsTab() {
             averageExpense,
             categoryBreakdown,
         };
-    }, [categories, expenses, trips, today]);
+    }, [categories, expenses, trips, today, isAllTrips, selectedTripId]);
+
+    const filterOptions = [{ id: ALL_TRIPS, label: 'All trips' }, ...orderedTrips.map((trip) => ({ id: trip.id, label: trip.title }))];
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
             <View style={styles.header}>
                 <Text style={[styles.headerTitle, { color: theme.text }]}>Statistics</Text>
             </View>
+
+            {expenses.length > 0 && (
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.filterScroll}
+                    style={styles.filterScrollContainer}
+                >
+                    {filterOptions.map((option) => {
+                        const isActive = selectedTripId === option.id;
+                        return (
+                            <TouchableOpacity
+                                key={option.id}
+                                style={[
+                                    styles.filterPill,
+                                    {
+                                        backgroundColor: isActive ? theme.primary : theme.surface,
+                                        borderColor: isActive ? theme.primary : theme.border,
+                                    },
+                                ]}
+                                onPress={() => setPickedTripId(option.id)}
+                                accessibilityRole="radio"
+                                accessibilityState={{ selected: isActive }}
+                            >
+                                <Text style={[styles.filterText, { color: isActive ? '#fff' : theme.text }]} numberOfLines={1}>
+                                    {option.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
+            )}
 
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                 {expenses.length === 0 ? (
@@ -88,11 +137,11 @@ export default function StatsTab() {
                     <>
                         <View style={styles.summaryRow}>
                             <Card style={styles.summaryCard}>
-                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Total Spent</Text>
+                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total Spent' : 'Spent'}</Text>
                                 <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.totalSpent)}</Text>
                             </Card>
                             <Card style={styles.summaryCard}>
-                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Total Budget</Text>
+                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total Budget' : 'Budget'}</Text>
                                 <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.totalBudget)}</Text>
                             </Card>
                         </View>
@@ -104,6 +153,9 @@ export default function StatsTab() {
 
                         <Card style={styles.breakdownCard}>
                             <Text style={[styles.breakdownTitle, { color: theme.text }]}>By Category</Text>
+                            {stats.categoryBreakdown.length === 0 && (
+                                <Text style={[styles.emptyStateText, { color: theme.textMuted, textAlign: 'left' }]}>No spending on this trip yet.</Text>
+                            )}
                             {stats.categoryBreakdown.map((entry) => (
                                 <View key={entry.id} style={styles.barRow}>
                                     <View style={styles.barHeader}>
@@ -143,6 +195,26 @@ const styles = StyleSheet.create({
     headerTitle: {
         fontSize: 24,
         fontWeight: '700',
+    },
+    // A horizontal ScrollView grows by default; keep the chip row its own height.
+    filterScrollContainer: {
+        flexGrow: 0,
+    },
+    filterScroll: {
+        paddingHorizontal: Sizing.lg,
+        paddingBottom: Sizing.md,
+        gap: Sizing.sm,
+    },
+    filterPill: {
+        maxWidth: 180,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: Border.pill,
+        borderWidth: 1,
+    },
+    filterText: {
+        fontSize: 14,
+        fontWeight: '500',
     },
     scrollContent: {
         paddingHorizontal: Sizing.lg,

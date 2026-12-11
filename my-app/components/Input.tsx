@@ -68,7 +68,7 @@ export const Input: React.FC<InputProps> = ({
         {rightIcon && <View style={styles.rightIcon}>{rightIcon}</View>}
       </View>
       {error && (
-        <Text style={[styles.errorText, { color: theme.danger }]}>
+        <Text style={[styles.errorText, { color: theme.dangerText }]}>
           {error}
         </Text>
       )}

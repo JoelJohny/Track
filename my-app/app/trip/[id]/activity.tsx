@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, SectionList, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, SectionList, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Search, SearchX, Plus, Pencil, Trash2, Eye } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Search, SearchX, Plus } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -14,8 +14,6 @@ import { formatCurrencyValue } from '../../../utils/currency';
 import { getCategoryIconByName } from '../../../utils/categoryIcons';
 import { formatDisplayDate } from '../../../utils/date';
 
-const ACTION_HIT_SLOP = { top: 8, right: 4, bottom: 8, left: 4 };
-
 export default function ActivityScreen() {
     const { id, filter } = useLocalSearchParams();
     const tripId = String(id);
@@ -27,7 +25,6 @@ export default function ActivityScreen() {
     const tripExists = useTripStore((state) => state.trips.some((trip) => trip.id === tripId));
     const categories = useTripStore((state) => state.categories);
     const expenses = useTripStore((state) => state.expenses);
-    const deleteExpense = useTripStore((state) => state.deleteExpense);
     const currency = useTripStore((state) => state.currency);
 
     const formatCurrency = (amount: number) => {
@@ -88,21 +85,7 @@ export default function ActivityScreen() {
         }));
     }, [filteredExpenses]);
 
-    const handleDeleteExpense = (expenseId: string, title: string) => {
-        Alert.alert(
-            'Delete expense?',
-            `Remove "${title}" from this trip activity?`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: () => deleteExpense(expenseId),
-                },
-            ]
-        );
-    };
-
+    // The whole row opens the expense; edit and delete live on the details screen.
     const renderExpense = ({ item }: { item: Expense }) => {
         const category = categoryMap.get(item.categoryId);
         const color = category?.color || theme.category.blue;
@@ -111,58 +94,36 @@ export default function ActivityScreen() {
         const formattedAmount = formatCurrency(Math.abs(item.amount));
 
         return (
-            <Card padding="md" style={styles.activityCard}>
-                <View style={[styles.iconBox, { backgroundColor: `${color}20` }]}>
-                    <View style={styles.activityIconFrame}>
-                        <Icon color={color} size={24} strokeWidth={2.1} />
+            <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() =>
+                    router.push({
+                        pathname: '/trip/[id]/expense/[expenseId]',
+                        params: { id: tripId, expenseId: item.id },
+                    })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`${item.title}, ${isRefund ? 'refund' : 'expense'} ${formattedAmount}`}
+                accessibilityHint="Opens the expense details"
+            >
+                <Card padding="md" style={styles.activityCard}>
+                    <View style={[styles.iconBox, { backgroundColor: `${color}20` }]}>
+                        <View style={styles.activityIconFrame}>
+                            <Icon color={color} size={24} strokeWidth={2.1} />
+                        </View>
                     </View>
-                </View>
-                <View style={styles.activityInfo}>
-                    <Text style={[styles.activityTitle, { color: theme.text }]}>{item.title}</Text>
-                    <Text style={[styles.activitySubtitle, { color: theme.icon }]}>
-                        {category?.name || 'Other'}
-                    </Text>
-                </View>
-                <View style={styles.activityRight}>
-                    <Text style={[styles.activityAmount, { color: isRefund ? theme.success : theme.text }]}>
+                    <View style={styles.activityInfo}>
+                        <Text style={[styles.activityTitle, { color: theme.text }]}>{item.title}</Text>
+                        <Text style={[styles.activitySubtitle, { color: theme.icon }]}>
+                            {category?.name || 'Other'}
+                        </Text>
+                    </View>
+                    <Text style={[styles.activityAmount, { color: isRefund ? theme.successText : theme.text }]}>
                         {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
                     </Text>
-                    <View style={styles.actionRow}>
-                        <TouchableOpacity
-                            style={[styles.actionBtn, { backgroundColor: theme.primaryLight }]}
-                            onPress={() =>
-                                router.push({
-                                    pathname: '/trip/[id]/expense/[expenseId]',
-                                    params: { id: tripId, expenseId: item.id },
-                                })
-                            }
-                            hitSlop={ACTION_HIT_SLOP}
-                            accessibilityRole="button"
-                            accessibilityLabel={`View ${item.title}`}
-                        >
-                            <Eye size={14} color={theme.primary} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[styles.actionBtn, { backgroundColor: theme.primaryLight }]}
-                            onPress={() => router.push({ pathname: '/add-expense', params: { tripId, expenseId: item.id } })}
-                            hitSlop={ACTION_HIT_SLOP}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Edit ${item.title}`}
-                        >
-                            <Pencil size={14} color={theme.primary} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[styles.actionBtn, { backgroundColor: `${theme.danger}15` }]}
-                            onPress={() => handleDeleteExpense(item.id, item.title)}
-                            hitSlop={ACTION_HIT_SLOP}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Delete ${item.title}`}
-                        >
-                            <Trash2 size={14} color={theme.danger} />
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Card>
+                    <ChevronRight size={18} color={theme.icon} />
+                </Card>
+            </TouchableOpacity>
         );
     };
 
@@ -212,12 +173,12 @@ export default function ActivityScreen() {
                 <View style={[styles.searchBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                     <Search color={theme.icon} size={20} />
                     <TextInput
-                        placeholder="Search transactions..."
+                        placeholder="Search expenses..."
                         placeholderTextColor={theme.icon}
                         style={[styles.searchInput, { color: theme.text }]}
                         value={search}
                         onChangeText={setSearch}
-                        accessibilityLabel="Search transactions"
+                        accessibilityLabel="Search expenses"
                     />
                 </View>
             </View>
@@ -382,21 +343,8 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '700',
         textAlign: 'right',
-    },
-    activityRight: {
-        alignItems: 'flex-end',
-        gap: 8,
-    },
-    actionRow: {
-        flexDirection: 'row',
-        gap: 8,
-    },
-    actionBtn: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        justifyContent: 'center',
-        alignItems: 'center',
+        marginLeft: Sizing.sm,
+        marginRight: Sizing.xs,
     },
     emptyTitle: {
         fontSize: 16,

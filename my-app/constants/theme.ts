@@ -31,6 +31,12 @@ export const Colors = {
     secondary: '#3B82F6',
     success: '#10B981',
     danger: '#EF4444',
+    // Foreground tokens. success/danger stay for bars, dots and tinted backgrounds;
+    // these keep small text readable (4.5:1+). Keep them 6-digit hex: screens append alpha.
+    primaryText: '#1434A4', // text and icons on primaryLight
+    successText: '#047857',
+    dangerText: '#DC2626',
+    successSolid: '#047857', // green background behind white text
     category: CategoryColors,
   },
   dark: {
@@ -49,6 +55,10 @@ export const Colors = {
     secondary: '#60A5FA',
     success: '#34D399',
     danger: '#F87171',
+    primaryText: '#93C5FD', // #3B82F6 on #1E3A8A was 2.8:1
+    successText: '#34D399',
+    dangerText: '#F87171',
+    successSolid: '#047857',
     category: CategoryColors,
   },
 };

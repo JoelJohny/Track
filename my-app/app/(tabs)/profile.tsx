@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, Modal, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, Download, Globe, Palette, RefreshCw, Smartphone, Moon, Sun, Upload } from 'lucide-react-native';
+import { Check, ChevronRight, Download, Globe, Palette, RefreshCw, Smartphone, Moon, Sun, Upload, X } from 'lucide-react-native';
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -121,6 +121,8 @@ export default function ProfileTab() {
     const setCurrency = useTripStore((state) => state.setCurrency);
     const buildDataTransferPayload = useTripStore((state) => state.buildDataTransferPayload);
     const importDataTransferPayload = useTripStore((state) => state.importDataTransferPayload);
+    const [isCurrencySheetOpen, setIsCurrencySheetOpen] = useState(false);
+    const currentCurrencyLabel = CURRENCY_OPTIONS.find((option) => option.code === currency)?.label;
     const { currentlyRunning, isUpdatePending } = Updates.useUpdates();
     const [isCheckingForUpdate, setIsCheckingForUpdate] = useState(false);
 
@@ -161,13 +163,17 @@ export default function ProfileTab() {
         }
     };
 
-    const handleCurrencyChange = (nextCurrency: string) => {
+    // onChanged runs once the currency is set (or already was), so the sheet stays
+    // open behind the confirmation and closes only after a switch.
+    const handleCurrencyChange = (nextCurrency: string, onChanged?: () => void) => {
         if (nextCurrency === currency) {
+            onChanged?.();
             return;
         }
 
         if (tripCount === 0) {
             setCurrency(nextCurrency);
+            onChanged?.();
             return;
         }
 
@@ -177,7 +183,13 @@ export default function ProfileTab() {
             `Existing budgets and expenses are not converted. A ${currency} 100 expense will show as ${nextCurrency} 100.`,
             [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Switch', onPress: () => setCurrency(nextCurrency) },
+                {
+                    text: 'Switch',
+                    onPress: () => {
+                        setCurrency(nextCurrency);
+                        onChanged?.();
+                    },
+                },
             ]
         );
     };
@@ -391,14 +403,14 @@ export default function ProfileTab() {
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
             <View style={styles.header}>
-                <Text style={[styles.headerTitle, { color: theme.text }]}>Account Settings</Text>
+                <Text style={[styles.headerTitle, { color: theme.text }]}>Settings</Text>
             </View>
 
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                 <Card style={styles.sectionCard}>
                     <View style={styles.sectionHeader}>
                         <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <Palette color={theme.primary} size={20} />
+                            <Palette color={theme.primaryText} size={20} />
                         </View>
                         <View>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>Theme</Text>
@@ -429,7 +441,7 @@ export default function ProfileTab() {
                                 >
                                     <View style={styles.currencyInfo}>
                                         <View style={styles.themeTitleRow}>
-                                            <Icon color={isSelected ? theme.primary : theme.icon} size={16} />
+                                            <Icon color={isSelected ? theme.primaryText : theme.icon} size={16} />
                                             <Text style={[styles.currencyCode, { color: theme.text }]}>{option.label}</Text>
                                         </View>
                                         <Text style={[styles.currencyLabel, { color: theme.textMuted }]}>{option.description}</Text>
@@ -446,60 +458,34 @@ export default function ProfileTab() {
                     </View>
                 </Card>
 
-                <Card style={styles.sectionCard}>
-                    <View style={styles.sectionHeader}>
+                <Card>
+                    <TouchableOpacity
+                        style={styles.sectionHeader}
+                        onPress={() => setIsCurrencySheetOpen(true)}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Currency, ${currency}. Change currency`}
+                    >
                         <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <Globe color={theme.primary} size={20} />
+                            <Globe color={theme.primaryText} size={20} />
                         </View>
-                        <View>
-                            <Text style={[styles.sectionTitle, { color: theme.text }]}>Default Currency</Text>
-                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Used across trips, stats, and activity amounts.</Text>
+                        <View style={styles.sectionHeaderText}>
+                            <Text style={[styles.sectionTitle, { color: theme.text }]}>Currency</Text>
+                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>
+                                {currentCurrencyLabel ? `${currentCurrencyLabel} · ` : ''}used across all trips
+                            </Text>
                         </View>
-                    </View>
-
-                    <View style={styles.currencyList}>
-                        {CURRENCY_OPTIONS.map((option) => {
-                            const isSelected = option.code === currency;
-
-                            return (
-                                <TouchableOpacity
-                                    key={option.code}
-                                    style={[
-                                        styles.currencyRow,
-                                        {
-                                            backgroundColor: isSelected ? theme.primaryLight : theme.surface,
-                                            borderColor: isSelected ? theme.primary : theme.border,
-                                        },
-                                    ]}
-                                    onPress={() => handleCurrencyChange(option.code)}
-                                    activeOpacity={0.85}
-                                    accessibilityRole="radio"
-                                    accessibilityState={{ selected: isSelected }}
-                                    accessibilityLabel={`${option.code}, ${option.label}`}
-                                >
-                                    <View style={styles.currencyInfo}>
-                                        <Text style={[styles.currencyCode, { color: theme.text }]}>{option.code}</Text>
-                                        <Text style={[styles.currencyLabel, { color: theme.textMuted }]}>{option.label}</Text>
-                                    </View>
-
-                                    <View style={styles.currencyRight}>
-                                        <Text style={[styles.currencySymbol, { color: theme.text }]}>{option.symbol}</Text>
-                                        {isSelected && (
-                                            <View style={[styles.selectedCircle, { backgroundColor: theme.primary }]}>
-                                                <Check color="#fff" size={14} strokeWidth={3} />
-                                            </View>
-                                        )}
-                                    </View>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
+                        <View style={styles.currencyValue}>
+                            <Text style={[styles.currencyCode, { color: theme.text }]}>{currency}</Text>
+                            <ChevronRight color={theme.icon} size={20} />
+                        </View>
+                    </TouchableOpacity>
                 </Card>
 
                 <Card style={styles.sectionCard}>
                     <View style={styles.sectionHeader}>
                         <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <Download color={theme.primary} size={20} />
+                            <Download color={theme.primaryText} size={20} />
                         </View>
                         <View>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Backup & Restore</Text>
@@ -513,8 +499,8 @@ export default function ProfileTab() {
                             activeOpacity={0.8}
                             onPress={handleExport}
                         >
-                            <Download color={theme.primary} size={18} style={{ marginRight: 8 }} />
-                            <Text style={[styles.exportBtnText, { color: theme.primary }]}>Export JSON / CSV</Text>
+                            <Download color={theme.primaryText} size={18} style={{ marginRight: 8 }} />
+                            <Text style={[styles.exportBtnText, { color: theme.primaryText }]}>Export JSON / CSV</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
@@ -533,7 +519,7 @@ export default function ProfileTab() {
                 <Card style={styles.sectionCard}>
                     <View style={styles.sectionHeader}>
                         <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <RefreshCw color={theme.primary} size={20} />
+                            <RefreshCw color={theme.primaryText} size={20} />
                         </View>
                         <View style={styles.sectionHeaderText}>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>App Updates</Text>
@@ -567,6 +553,70 @@ export default function ProfileTab() {
 
                 <View style={{ height: 100 }} />
             </ScrollView>
+
+            <Modal
+                visible={isCurrencySheetOpen}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setIsCurrencySheetOpen(false)}
+            >
+                <View style={styles.sheetOverlay}>
+                    <SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: theme.surface }]}>
+                        <View style={styles.sheetHeader}>
+                            <View style={styles.sectionHeaderText}>
+                                <Text style={[styles.sectionTitle, { color: theme.text }]}>Currency</Text>
+                                <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Used across trips, stats, and activity amounts.</Text>
+                            </View>
+                            <TouchableOpacity
+                                style={[styles.sheetCloseButton, { backgroundColor: theme.primaryLight }]}
+                                onPress={() => setIsCurrencySheetOpen(false)}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close currency list"
+                            >
+                                <X size={16} color={theme.primaryText} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView contentContainerStyle={styles.currencyList} showsVerticalScrollIndicator={false}>
+                            {CURRENCY_OPTIONS.map((option) => {
+                                const isSelected = option.code === currency;
+
+                                return (
+                                    <TouchableOpacity
+                                        key={option.code}
+                                        style={[
+                                            styles.currencyRow,
+                                            {
+                                                backgroundColor: isSelected ? theme.primaryLight : theme.surface,
+                                                borderColor: isSelected ? theme.primary : theme.border,
+                                            },
+                                        ]}
+                                        onPress={() => handleCurrencyChange(option.code, () => setIsCurrencySheetOpen(false))}
+                                        activeOpacity={0.85}
+                                        accessibilityRole="radio"
+                                        accessibilityState={{ selected: isSelected }}
+                                        accessibilityLabel={`${option.code}, ${option.label}`}
+                                    >
+                                        <View style={styles.currencyInfo}>
+                                            <Text style={[styles.currencyCode, { color: theme.text }]}>{option.code}</Text>
+                                            <Text style={[styles.currencyLabel, { color: theme.textMuted }]}>{option.label}</Text>
+                                        </View>
+
+                                        <View style={styles.currencyRight}>
+                                            <Text style={[styles.currencySymbol, { color: theme.text }]}>{option.symbol}</Text>
+                                            {isSelected && (
+                                                <View style={[styles.selectedCircle, { backgroundColor: theme.primary }]}>
+                                                    <Check color="#fff" size={14} strokeWidth={3} />
+                                                </View>
+                                            )}
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    </SafeAreaView>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -645,6 +695,35 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: Sizing.md,
+    },
+    currencyValue: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+    },
+    sheetOverlay: {
+        flex: 1,
+        justifyContent: 'flex-end',
+        backgroundColor: 'rgba(0,0,0,0.35)',
+    },
+    sheet: {
+        maxHeight: '85%',
+        borderTopLeftRadius: Border.xl,
+        borderTopRightRadius: Border.xl,
+        padding: Sizing.md,
+        gap: Sizing.md,
+    },
+    sheetHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: Sizing.md,
+    },
+    sheetCloseButton: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     currencySymbol: {
         fontSize: 16,
