@@ -485,7 +485,6 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
         trips: Array.from(tripsById.values()),
         expenses: Array.from(expensesById.values()),
         settlements: [],
-        expenseTemplates: [],
         categories: Array.from(categoriesById.values()),
         currency: normalizeCurrency(inferredCurrency || DEFAULT_CURRENCY),
     };
@@ -544,7 +543,7 @@ export const getTransferMimeType = (format: DataTransferFormat) => {
 };
 
 // The CSV layout has no columns for trip members, payers, split shares,
-// settlements, templates or cover images, so it works as a spreadsheet export and
+// settlements or cover images, so it works as a spreadsheet export and
 // an additive import, but must never be used to replace the app's data.
 export const CSV_IMPORT_LIMITATION =
-    'CSV files do not include group members, splits, settlements, templates or cover images.';
+    'CSV files do not include group members, splits, settlements or cover images.';

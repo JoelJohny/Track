@@ -1,7 +1,5 @@
 export type DataImportMode = 'merge' | 'replace';
 
-export type ExpenseEntryType = 'expense' | 'refund';
-
 export interface TripMember {
   id: string;
   name: string;
@@ -66,23 +64,6 @@ export interface Expense {
   splitShares?: ExpenseSplitShare[];
 }
 
-export interface ExpenseTemplate {
-  id: string;
-  name: string;
-  title: string;
-  amount: number;
-  entryType: ExpenseEntryType;
-  categoryId: string;
-  note?: string;
-  localCurrency?: string;
-  localAmount?: number;
-  exchangeRate?: number;
-  tags?: string[];
-  createdAt: string;
-  updatedAt: string;
-  lastUsedAt?: string;
-}
-
 export interface ExpenseAttachment {
   id: string;
   name: string;
@@ -109,7 +90,6 @@ export interface DataTransferPayload {
   trips: Trip[];
   expenses: Expense[];
   settlements: SettlementRecord[];
-  expenseTemplates: ExpenseTemplate[];
   categories: Category[];
   currency: string;
 }
@@ -118,7 +98,6 @@ export interface DataImportResult {
   mode: DataImportMode;
   importedTrips: number;
   importedExpenses: number;
-  importedExpenseTemplates: number;
   importedCategories: number;
   importedMembers: number;
   importedSettlements: number;
@@ -129,7 +108,6 @@ export interface DataImportSummary {
   trips: number;
   expenses: number;
   settlements: number;
-  expenseTemplates: number;
   categories: number;
   currency: string;
 }
@@ -138,7 +116,6 @@ export type PersistedTripState = {
   trips?: unknown;
   expenses?: unknown;
   settlements?: unknown;
-  expenseTemplates?: unknown;
   categories?: unknown;
   currency?: unknown;
 };
@@ -147,7 +124,6 @@ export type PersistableStateSlice = {
   trips: Trip[];
   expenses: Expense[];
   settlements: SettlementRecord[];
-  expenseTemplates: ExpenseTemplate[];
   categories: Category[];
   currency: string;
 };

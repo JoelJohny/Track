@@ -20,7 +20,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Repeat,
   Tag,
   Users,
   X,
@@ -39,7 +38,6 @@ import { Input } from '../components/Input';
 import { AttachmentManager } from '../components/expense/AttachmentManager';
 import { CurrencyConverter } from '../components/expense/CurrencyConverter';
 import { SplitExpenseManager } from '../components/expense/SplitExpenseManager';
-import { TemplateSelector } from '../components/expense/TemplateSelector';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { getCurrencySymbol } from '../utils/currency';
 import { getCategoryIconByName } from '../utils/categoryIcons';
@@ -58,7 +56,6 @@ import {
   Expense,
   ExpenseAttachment,
   ExpenseSplitShare,
-  ExpenseTemplate,
 } from '../store/types';
 
 type EntryType = 'expense' | 'refund';
@@ -166,10 +163,6 @@ export default function AddExpenseScreen() {
   const expenses = useTripStore((state) => state.expenses);
   const addExpense = useTripStore((state) => state.addExpense);
   const updateExpense = useTripStore((state) => state.updateExpense);
-  const expenseTemplates = useTripStore((state) => state.expenseTemplates);
-  const addExpenseTemplate = useTripStore((state) => state.addExpenseTemplate);
-  const deleteExpenseTemplate = useTripStore((state) => state.deleteExpenseTemplate);
-  const touchExpenseTemplate = useTripStore((state) => state.touchExpenseTemplate);
   const currency = useTripStore((state) => state.currency);
   const storeSelectedCategoryId = useTripStore((state) => state._selectedCategoryId);
   const setSelectedCategoryId = useTripStore((state) => state.setSelectedCategoryId);
@@ -215,9 +208,6 @@ export default function AddExpenseScreen() {
   // lands before the next render (a duplicate expense plus a double back()).
   const isSavingRef = useRef(false);
   const [isSplitOpen, setIsSplitOpen] = useState(false);
-  const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
-  const [templateName, setTemplateName] = useState('');
-  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [selectedFileUri, setSelectedFileUri] = useState<{ uri: string; type: 'image' | 'pdf' } | null>(null);
   const [splitMode, setSplitMode] = useState<SplitMode>(() => {
     if (!existingExpense?.splitShares || existingExpense.splitShares.length === 0) {
@@ -410,12 +400,6 @@ export default function AddExpenseScreen() {
   }, [selectedSplitMemberIds, splitMode, splitPreviewBaseAmount]);
 
   const quickCategories = categories.slice(0, 4);
-  const validCategoryIdSet = useMemo(() => {
-    return new Set(categories.map((category) => category.id));
-  }, [categories]);
-  const templateList = useMemo(() => {
-    return expenseTemplates.filter((template) => validCategoryIdSet.has(template.categoryId));
-  }, [expenseTemplates, validCategoryIdSet]);
 
   // Always an array: on update, [] clears the tags while undefined would keep them.
   const parseTags = () => {
@@ -517,120 +501,6 @@ export default function AddExpenseScreen() {
       });
       return next;
     });
-  };
-
-  const handleApplyTemplate = (template: ExpenseTemplate) => {
-    setActiveTemplateId(template.id);
-    setEntryType(template.entryType);
-    setTitle(template.title);
-    setAmount(sanitizeAmount(template.amount.toFixed(2)));
-    setSelectedCategory(template.categoryId);
-    setNote(template.note || '');
-    setTagsText(template.tags?.join(', ') || '');
-
-    if (template.localCurrency && template.localAmount && template.exchangeRate) {
-      setIsMultiCurrency(true);
-      setLocalCurrency(template.localCurrency);
-      setLocalAmount(sanitizeDecimalInput(template.localAmount.toString(), LOCAL_AMOUNT_DECIMALS));
-      setExchangeRate(sanitizeDecimalInput(template.exchangeRate.toString(), EXCHANGE_RATE_DECIMALS));
-    } else {
-      setIsMultiCurrency(false);
-      setLocalCurrency('');
-      setLocalAmount('');
-      setExchangeRate('');
-    }
-
-    touchExpenseTemplate(template.id);
-  };
-
-  const handleDeleteTemplate = (template: ExpenseTemplate) => {
-    Alert.alert(
-      'Delete template?',
-      `Remove "${template.name}" from recurring templates?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            deleteExpenseTemplate(template.id);
-            if (activeTemplateId === template.id) {
-              setActiveTemplateId(null);
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const handleSaveTemplate = () => {
-    const normalizedName = templateName.trim();
-    const normalizedLocalCurrency = sanitizeCurrencyCode(localCurrency);
-    const localAmountValue = parseFloat(localAmount);
-    const exchangeRateValue = parseFloat(exchangeRate);
-    const hasValidLocalAmount = Number.isFinite(localAmountValue) && localAmountValue > 0;
-    const hasValidExchangeRate = Number.isFinite(exchangeRateValue) && exchangeRateValue > 0;
-
-    if (!normalizedName) {
-      Alert.alert('Template name required', 'Enter a short template name before saving.');
-      return;
-    }
-
-    if (!selectedCategory) {
-      Alert.alert('Category required', 'Pick a category before saving this template.');
-      return;
-    }
-
-    let templateAmount = absoluteAmount;
-    if (isMultiCurrency) {
-      if (!normalizedLocalCurrency || !hasValidLocalAmount || !hasValidExchangeRate) {
-        Alert.alert('Foreign currency incomplete', 'Fill local currency, local amount, and rate before saving this template.');
-        return;
-      }
-
-      templateAmount = roundToCents(localAmountValue * exchangeRateValue);
-    }
-
-    if (templateAmount <= 0) {
-      Alert.alert('Amount required', 'Enter an amount greater than 0 before saving this template.');
-      return;
-    }
-
-    const saveTemplate = () => {
-      addExpenseTemplate({
-        name: normalizedName,
-        title: title.trim() || (entryType === 'refund' ? 'Refund' : 'Expense'),
-        amount: templateAmount,
-        entryType,
-        categoryId: selectedCategory,
-        note: note.trim() || undefined,
-        tags: parseTags(),
-        localCurrency: isMultiCurrency ? normalizedLocalCurrency : undefined,
-        localAmount: isMultiCurrency ? localAmountValue : undefined,
-        exchangeRate: isMultiCurrency ? exchangeRateValue : undefined,
-      });
-
-      setTemplateName('');
-      Alert.alert('Template saved', 'This recurring template is now ready to apply.');
-    };
-
-    // Names are unique (case-insensitive) and the store overwrites a match.
-    const existingTemplate = expenseTemplates.find(
-      (template) => template.name.toLowerCase() === normalizedName.toLowerCase()
-    );
-    if (existingTemplate) {
-      Alert.alert(
-        'Replace template?',
-        `A template named "${existingTemplate.name}" already exists. Replace it with these details?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Replace', style: 'destructive', onPress: saveTemplate },
-        ]
-      );
-      return;
-    }
-
-    saveTemplate();
   };
 
   const handleDateSelect = (day: DateData) => {
@@ -1228,38 +1098,6 @@ export default function AddExpenseScreen() {
                   )}
                 </>
               )}
-
-              <TouchableOpacity
-                style={[styles.extraRow, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                onPress={() => setIsTemplatesOpen((open) => !open)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: isTemplatesOpen }}
-              >
-                <Repeat color={theme.primary} size={20} />
-                <View style={styles.extraRowText}>
-                  <Text style={[styles.extraRowTitle, { color: theme.text }]}>Templates</Text>
-                  <Text style={[styles.extraRowSubtitle, { color: theme.textMuted }]} numberOfLines={1}>
-                    {templateList.length > 0
-                      ? `Use one of ${templateList.length} saved, or save this expense`
-                      : 'Save this expense as a template'}
-                  </Text>
-                </View>
-                {isTemplatesOpen ? <ChevronUp color={theme.icon} size={20} /> : <ChevronDown color={theme.icon} size={20} />}
-              </TouchableOpacity>
-              {isTemplatesOpen && (
-                <TemplateSelector
-                  templateName={templateName}
-                  onTemplateNameChange={setTemplateName}
-                  onSaveTemplate={handleSaveTemplate}
-                  templates={templateList}
-                  categories={categories}
-                  activeTemplateId={activeTemplateId}
-                  onApplyTemplate={handleApplyTemplate}
-                  onDeleteTemplate={handleDeleteTemplate}
-                  currencySymbol={currencySymbol}
-                  disabled={isSubmitting || isAddingAttachment}
-                />
-              )}
             </View>
           </View>
         </ScrollView>
@@ -1482,56 +1320,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 12,
     fontWeight: '600',
-  },
-  templateComposer: {
-    marginBottom: Sizing.md,
-  },
-  templateNameInput: {
-    marginBottom: Sizing.sm,
-  },
-  saveTemplateButton: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: Sizing.lg,
-  },
-  templateEmptyState: {
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderRadius: Border.md,
-    paddingHorizontal: Sizing.md,
-    paddingVertical: Sizing.sm,
-    marginBottom: Sizing.lg,
-  },
-  templateEmptyText: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  templateScroll: {
-    marginBottom: Sizing.xs,
-  },
-  templateScrollContent: {
-    gap: Sizing.sm,
-    paddingRight: Sizing.md,
-  },
-  templateChip: {
-    borderWidth: 1,
-    borderRadius: Border.md,
-    paddingVertical: Sizing.sm,
-    paddingHorizontal: Sizing.md,
-    minWidth: 160,
-    maxWidth: 220,
-    gap: 2,
-  },
-  templateChipName: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  templateChipMeta: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  templateHint: {
-    fontSize: 12,
-    marginBottom: Sizing.xl,
   },
   groupCard: {
     borderWidth: 1,

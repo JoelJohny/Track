@@ -1,4 +1,4 @@
-import { getTripStatus, sortTripsByDate } from '../tripStatus';
+import { getElapsedTripDays, getTripStatus, sortTripsByDate } from '../tripStatus';
 
 const trip = (id: string, startDate: string, endDate: string) => ({ id, startDate, endDate });
 
@@ -9,6 +9,16 @@ describe('getTripStatus', () => {
     expect(getTripStatus(tokyo, '2026-12-15')).toBe('Active');
     expect(getTripStatus(tokyo, '2026-12-07')).toBe('Upcoming');
     expect(getTripStatus(tokyo, '2026-12-16')).toBe('Past');
+  });
+});
+
+describe('getElapsedTripDays', () => {
+  it('counts calendar days from the start, including the end day', () => {
+    const tokyo = trip('tokyo', '2026-03-07', '2026-03-10');
+    expect(getElapsedTripDays(tokyo, '2026-03-06')).toBe(0);
+    expect(getElapsedTripDays(tokyo, '2026-03-07')).toBe(1);
+    expect(getElapsedTripDays(tokyo, '2026-03-09')).toBe(3);
+    expect(getElapsedTripDays(tokyo, '2026-04-01')).toBe(4);
   });
 });
 

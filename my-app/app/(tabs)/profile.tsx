@@ -49,7 +49,7 @@ const askConfirmation = (title: string, message: string, confirmText: string, de
 };
 
 const describeSummary = (summary: DataImportSummary) => {
-    return `${plural(summary.trips, 'trip')}, ${plural(summary.expenses, 'expense')}, ${plural(summary.settlements, 'settlement')} and ${plural(summary.expenseTemplates, 'template')}`;
+    return `${plural(summary.trips, 'trip')}, ${plural(summary.expenses, 'expense')} and ${plural(summary.settlements, 'settlement')}`;
 };
 
 const describeResult = (result: DataImportResult) => {
@@ -59,7 +59,6 @@ const describeResult = (result: DataImportResult) => {
         plural(result.importedMembers, 'member'),
         plural(result.importedSettlements, 'settlement'),
         plural(result.importedCategories, 'category', 'categories'),
-        plural(result.importedExpenseTemplates, 'template'),
     ];
 
     return parts.join(', ');
@@ -359,7 +358,6 @@ export default function ProfileTab() {
             const totalImported =
                 result.importedTrips
                 + result.importedExpenses
-                + result.importedExpenseTemplates
                 + result.importedCategories
                 + result.importedMembers
                 + result.importedSettlements;

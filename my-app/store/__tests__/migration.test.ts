@@ -12,7 +12,6 @@ const emptySlice = (): PersistableStateSlice => ({
   trips: [],
   expenses: [],
   settlements: [],
-  expenseTemplates: [],
   categories: [...DEFAULT_CATEGORIES],
   currency: 'USD',
 });
@@ -54,6 +53,21 @@ describe('migratePersistedState (v5 → v6)', () => {
   it('restores the default categories when the saved list is empty', () => {
     const migrated = migratePersistedState({ trips: [], expenses: [], categories: [] });
     expect(migrated.categories).toEqual(DEFAULT_CATEGORIES);
+  });
+});
+
+describe('migratePersistedState with older backups', () => {
+  it('keeps their data and drops the removed expense templates', () => {
+    const migrated = migratePersistedState({
+      trips: [trip],
+      expenses: [busFare('exp-1')],
+      categories: DEFAULT_CATEGORIES,
+      expenseTemplates: [{ id: 'tpl-1', name: 'Bus', title: 'Bus', amount: 2.5, categoryId: 'cat-transport' }],
+    });
+
+    expect(migrated.trips).toEqual([trip]);
+    expect(migrated.expenses?.[0]).toMatchObject(busFare('exp-1'));
+    expect(migrated).not.toHaveProperty('expenseTemplates');
   });
 });
 

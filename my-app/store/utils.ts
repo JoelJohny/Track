@@ -1,4 +1,4 @@
-import { ExpenseAttachment, TripMember, ExpenseSplitShare, ExpenseEntryType } from './types';
+import { ExpenseAttachment, TripMember, ExpenseSplitShare } from './types';
 
 export const generateId = () => Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
 
@@ -66,10 +66,6 @@ export const normalizePositiveNumber = (value: unknown) => {
   }
 
   return numericValue;
-};
-
-export const normalizeEntryType = (value: unknown): ExpenseEntryType => {
-  return value === 'refund' ? 'refund' : 'expense';
 };
 
 export const resolveForeignCurrencyFields = (

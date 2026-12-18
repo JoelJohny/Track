@@ -1,3 +1,5 @@
+import { differenceInDays } from './date';
+
 export type TripStatus = 'Active' | 'Upcoming' | 'Past';
 
 type DatedTrip = { startDate: string; endDate: string };
@@ -13,6 +15,16 @@ export const getTripStatus = (trip: DatedTrip, today: string): TripStatus => {
   }
 
   return 'Active';
+};
+
+// Trip days that have begun as of `today`: 0 before the trip, every day once it has ended.
+export const getElapsedTripDays = (trip: DatedTrip, today: string) => {
+  if (today < trip.startDate) {
+    return 0;
+  }
+
+  const lastDay = today > trip.endDate ? trip.endDate : today;
+  return differenceInDays(lastDay, trip.startDate) + 1;
 };
 
 // Active and upcoming trips by start date, then past trips with the most recent first.

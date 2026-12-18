@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CATEGORIES } from '../migration';
 import { useTripStore } from '../useTripStore';
 
@@ -114,5 +115,20 @@ describe('useTripStore', () => {
 
     expect(result).toMatchObject({ mode: 'replace', importedTrips: 1 });
     expect(useTripStore.getState().trips.map((trip) => trip.title)).toEqual(['Oslo']);
+  });
+
+  it('loads v6 data unchanged except for the removed expense templates', async () => {
+    const trip = { id: 'trip-1', title: 'Goa', startDate: '2026-11-05', endDate: '2026-11-09', budget: 500, createdAt: '2026-10-01T00:00:00.000Z' };
+    await AsyncStorage.setItem('travel-tracker-storage', JSON.stringify({
+      version: 6,
+      state: { trips: [trip], expenses: [], settlements: [], categories: DEFAULT_CATEGORIES, currency: 'EUR', expenseTemplates: [{ id: 'tpl-1' }] },
+    }));
+
+    await useTripStore.persist.rehydrate();
+
+    const state = useTripStore.getState();
+    expect(state.trips).toEqual([trip]);
+    expect(state.currency).toBe('EUR');
+    expect(state).not.toHaveProperty('expenseTemplates');
   });
 });

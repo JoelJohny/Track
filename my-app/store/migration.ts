@@ -2,7 +2,6 @@ import {
   Trip,
   Expense,
   SettlementRecord,
-  ExpenseTemplate,
   Category,
   PersistableStateSlice,
   PersistedTripState,
@@ -21,7 +20,6 @@ import {
   normalizeExpenseSplitShares,
   resolveExpenseGroupFields,
   toNormalizedIso,
-  normalizeEntryType,
   normalizeTags,
   dedupeById,
   createTripMemberMapKey,
@@ -40,10 +38,6 @@ export const DEFAULT_CATEGORIES: Category[] = [
 
 const buildTripMergeKey = (trip: Trip) => {
   return `${trip.title.toLowerCase()}|${trip.startDate}|${trip.endDate}|${trip.budget.toFixed(2)}`;
-};
-
-const buildTemplateMergeKey = (template: ExpenseTemplate) => {
-  return template.name.toLowerCase();
 };
 
 const buildExpenseMergeKey = (expense: Expense) => {
@@ -149,44 +143,6 @@ const normalizePersistedExpense = (
   };
 };
 
-const normalizePersistedTemplate = (
-  raw: any,
-  categoryIdSet: Set<string>
-): ExpenseTemplate | null => {
-  const name = normalizeName(raw?.name);
-  const title = normalizeName(raw?.title) || 'Expense';
-  const categoryId = typeof raw?.categoryId === 'string' ? raw.categoryId : '';
-  const amount = normalizePositiveNumber(raw?.amount);
-  const createdAt = toNormalizedIso(raw?.createdAt) || new Date().toISOString();
-  const updatedAt = toNormalizedIso(raw?.updatedAt) || createdAt;
-  const lastUsedAt = toNormalizedIso(raw?.lastUsedAt) || undefined;
-
-  if (!name || !categoryIdSet.has(categoryId) || amount === undefined) {
-    return null;
-  }
-
-  const foreignCurrency = resolveForeignCurrencyFields(
-    raw?.localCurrency,
-    raw?.localAmount,
-    raw?.exchangeRate
-  );
-
-  return {
-    id: typeof raw?.id === 'string' && raw.id ? raw.id : `tpl-${generateId()}`,
-    name,
-    title,
-    amount,
-    entryType: normalizeEntryType(raw?.entryType),
-    categoryId,
-    note: typeof raw?.note === 'string' ? raw.note.trim() : undefined,
-    ...foreignCurrency,
-    tags: normalizeTags(raw?.tags),
-    createdAt,
-    updatedAt,
-    lastUsedAt,
-  };
-};
-
 const normalizePersistedSettlement = (
   raw: any,
   tripIdSet: Set<string>,
@@ -257,24 +213,10 @@ export const migratePersistedState = (persistedState: unknown): Partial<Persista
     .map((settlement) => normalizePersistedSettlement(settlement, tripIdSet, tripMemberIdSetByTripId))
     .filter((settlement): settlement is SettlementRecord => Boolean(settlement));
 
-  const rawTemplates = Array.isArray(state.expenseTemplates) ? state.expenseTemplates : [];
-  const expenseTemplates = rawTemplates
-    .map((template) => normalizePersistedTemplate(template, categoryIdSet))
-    .filter((template): template is ExpenseTemplate => Boolean(template))
-    .filter((template, index, all) => {
-      return all.findIndex((item) => item.name.toLowerCase() === template.name.toLowerCase()) === index;
-    })
-    .sort((a, b) => {
-      const left = new Date(b.lastUsedAt || b.updatedAt).getTime();
-      const right = new Date(a.lastUsedAt || a.updatedAt).getTime();
-      return left - right;
-    });
-
   return {
     trips,
     expenses,
     settlements,
-    expenseTemplates,
     categories,
     currency: normalizeCurrency(
       typeof state.currency === 'string' ? state.currency : DEFAULT_CURRENCY
@@ -289,9 +231,6 @@ export const toPersistableStateSlice = (persistedState: unknown): PersistableSta
     trips: dedupeById(Array.isArray(migrated.trips) ? migrated.trips : []),
     expenses: dedupeById(Array.isArray(migrated.expenses) ? migrated.expenses : []),
     settlements: dedupeById(Array.isArray(migrated.settlements) ? migrated.settlements : []),
-    expenseTemplates: dedupeById(
-      Array.isArray(migrated.expenseTemplates) ? migrated.expenseTemplates : []
-    ),
     categories: dedupeById(Array.isArray(migrated.categories) ? migrated.categories : DEFAULT_CATEGORIES),
     currency: normalizeCurrency(
       typeof migrated.currency === 'string' ? migrated.currency : DEFAULT_CURRENCY
@@ -378,7 +317,6 @@ export const mergePersistableState = (
 ): { nextState: PersistableStateSlice; result: DataImportResult } => {
   const nextCategories = [...current.categories];
   const nextTrips = [...current.trips];
-  const nextExpenseTemplates = [...current.expenseTemplates];
   const nextExpenses = [...current.expenses];
   const nextSettlements = [...current.settlements];
 
@@ -455,33 +393,6 @@ export const mergePersistableState = (
   });
 
   const categoryIdSet = new Set(nextCategories.map((category) => category.id));
-  const templateById = new Set(nextExpenseTemplates.map((template) => template.id));
-  const templateByMergeKey = new Set(nextExpenseTemplates.map(buildTemplateMergeKey));
-  let importedExpenseTemplates = 0;
-
-  imported.expenseTemplates.forEach((template) => {
-    const mappedCategoryId = categoryIdMap.get(template.categoryId) || template.categoryId;
-
-    if (!categoryIdSet.has(mappedCategoryId)) {
-      return;
-    }
-
-    const mergeKey = buildTemplateMergeKey(template);
-    if (templateById.has(template.id) || templateByMergeKey.has(mergeKey)) {
-      return;
-    }
-
-    const nextTemplate: ExpenseTemplate = {
-      ...template,
-      categoryId: mappedCategoryId,
-    };
-
-    nextExpenseTemplates.push(nextTemplate);
-    templateById.add(nextTemplate.id);
-    templateByMergeKey.add(mergeKey);
-    importedExpenseTemplates += 1;
-  });
-
   const tripIdSet = new Set(nextTrips.map((trip) => trip.id));
   const expenseById = new Set(nextExpenses.map((expense) => expense.id));
   const expenseByMergeKey = new Set(nextExpenses.map(buildExpenseMergeKey));
@@ -594,16 +505,11 @@ export const mergePersistableState = (
     importedSettlements += 1;
   });
 
-  nextExpenseTemplates.sort((a, b) => {
-    return new Date(b.lastUsedAt || b.updatedAt).getTime() - new Date(a.lastUsedAt || a.updatedAt).getTime();
-  });
-
   return {
     nextState: {
       trips: nextTrips,
       expenses: nextExpenses,
       settlements: nextSettlements,
-      expenseTemplates: nextExpenseTemplates,
       categories: nextCategories,
       currency: current.currency,
     },
@@ -611,7 +517,6 @@ export const mergePersistableState = (
       mode: 'merge',
       importedTrips,
       importedExpenses,
-      importedExpenseTemplates,
       importedCategories,
       importedMembers,
       importedSettlements,
@@ -624,7 +529,6 @@ export const summarizeImportSlice = (slice: PersistableStateSlice): DataImportSu
   trips: slice.trips.length,
   expenses: slice.expenses.length,
   settlements: slice.settlements.length,
-  expenseTemplates: slice.expenseTemplates.length,
   categories: slice.categories.length,
   currency: slice.currency,
 });

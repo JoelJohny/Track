@@ -43,7 +43,6 @@ const basePayload = (): DataTransferPayload => ({
     },
   ],
   settlements: [],
-  expenseTemplates: [],
 });
 
 describe('CSV export and import', () => {

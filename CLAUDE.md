@@ -25,7 +25,7 @@ npm run update:preview -- --message "…"          # publish an over-the-air upd
 npm run update:production -- --message "…"       # same for production builds
 ```
 
-Tests live in `__tests__/` folders next to the code (`store/`, `utils/`), never under `app/`, because expo-router treats every file there as a route. They cover the pure logic: dates, decimal input, CSV/JSON transfer, migration and merge, settlements, the forecast, and the store actions (with AsyncStorage mocked). Date code must pass in any timezone. Jest uses the machine's timezone, and Git Bash drops `TZ`, so to test another zone preload a script that sets `process.env.TZ` and run `node -r <script> node_modules/jest/bin/jest.js --runInBand`.
+Tests live in `__tests__/` folders next to the code (`store/`, `utils/`), never under `app/`, because expo-router treats every file there as a route. They cover the pure logic: dates, decimal input, CSV/JSON transfer, migration and merge, settlements, trip status and elapsed days, and the store actions (with AsyncStorage mocked). Date code must pass in any timezone. Jest uses the machine's timezone, and Git Bash drops `TZ`, so to test another zone preload a script that sets `process.env.TZ` and run `node -r <script> node_modules/jest/bin/jest.js --runInBand`.
 
 `react-native-pdf` and `react-native-blob-util` are native modules that Expo Go doesn't include. `add-expense.tsx` and `trip/[id]/expense/[expenseId].tsx` import them unconditionally, so run the app in a development build, not Expo Go.
 
@@ -59,7 +59,7 @@ Declare new root-level screens there to set their presentation. Two screens also
 
 All app state lives in one Zustand store, `useTripStore`, persisted to AsyncStorage under the key `travel-tracker-storage`.
 
-- `useTripStore.ts` builds the store from `slices/{trip,expense,category,template}Slice.ts`. It also holds:
+- `useTripStore.ts` builds the store from `slices/{trip,expense,category}Slice.ts`. It also holds:
   - the core state: `currency`, the transient `_selectedCategoryId` and `_hydrationStatus`
   - the JSON backup and restore actions: `buildDataTransferPayload`, and `importDataTransferPayload` with `merge` or `replace` mode
 
@@ -104,7 +104,7 @@ Conventions that span several files:
 
 **Hydration.** `guardedStorage` in `useTripStore.ts` refuses writes until a read has returned parseable data, or nothing on a fresh install. If the saved data can't be read, `_hydrationStatus` becomes `'failed'`, the user is warned, and nothing is written that session, so the unreadable data is never overwritten. The root layout keeps the splash screen up until hydration and the theme preference have both finished.
 
-**Changing the persisted shape.** The persisted collections are trips, expenses, settlements, expenseTemplates, categories and currency. They are listed separately in each of these places:
+**Changing the persisted shape.** The persisted collections are trips, expenses, settlements, categories and currency. They are listed separately in each of these places:
 
 - `partialize`
 - `buildDataTransferPayload`
@@ -115,12 +115,12 @@ Conventions that span several files:
 To add or change a persisted field:
 
 1. Update every place in the list above.
-2. Bump `STORAGE_VERSION` (currently 6). Also bump `EXPORT_FORMAT_VERSION` if the export file changes.
+2. Bump `STORAGE_VERSION` (currently 7). Also bump `EXPORT_FORMAT_VERSION` if the export file changes.
 3. Add normalization for the field in `migration.ts`.
 4. If it should appear in CSV exports, update the separate column list (`CSV_HEADERS`) in `utils/dataTransfer.ts`.
 
 **Import and export.**
-- JSON is the full backup. CSV is a spreadsheet export: it has no columns for members, splits, settlements, templates or cover images, so a CSV file can only be merged in, never used to replace data.
+- JSON is the full backup. CSV is a spreadsheet export: it has no columns for members, splits, settlements or cover images, so a CSV file can only be merged in, never used to replace data.
 - Replace needs a confirmation and writes a safety backup to `documentDirectory/backups/` first.
 - Merge warns when the file's currency differs from the app's.
 - CSV output starts with a UTF-8 BOM and neutralizes formula-like text (`utils/csv.ts`). The importer strips both.
@@ -145,11 +145,9 @@ On web, `utils/webAlert.ts` maps `Alert.alert` onto `window.alert`/`confirm`, be
 ### Utilities (`utils/`)
 
 - `currency.ts`: the supported currency list, `normalizeCurrency`, and Intl-based `formatCurrencyValue` / `getCurrencySymbol`. `formatCurrencyValue` treats codes outside the list as USD, so an expense's `localCurrency` goes through `formatForeignAmount`.
-- `tripStatus.ts`: `getTripStatus` (Active/Upcoming/Past) and `sortTripsByDate` (current and upcoming by start date, then past newest first). Home, Trips and Stats share them.
+- `tripStatus.ts`: `getTripStatus` (Active/Upcoming/Past) and `sortTripsByDate` (current and upcoming by start date, then past newest first). Home, Trips and Stats share them. `getElapsedTripDays` feeds the per-day average on the trip dashboard; spending dated before the trip starts is left out of that average.
 - `categoryIcons.ts`: a category stores a lucide icon *name* as a string. Render it with `getCategoryIconByName`. To offer a new icon, add it to `CATEGORY_ICON_MAP`. Unknown names fall back to `Coffee`. The lookup only matches the map's own keys, so an imported name like `"constructor"` can't return a non-component.
 - `dataTransfer.ts`: JSON and CSV serialize/parse for backup, restore and spreadsheet export.
-- `export.ts`: per-trip CSV export through the share sheet.
-- `budgetForecast.ts`: the burn-rate forecast and safe/watch/risk levels shown on the trip dashboard. Spending dated before the trip starts counts as `prepaid`, not as daily burn.
 - `date.ts`, `decimalInput.ts`, `files.ts`, `csv.ts`, `webAlert.ts`: see the conventions above.
 
 File I/O imports `expo-file-system/legacy`. Keep that import, because the SDK 54 default export is a different API.

@@ -23,12 +23,12 @@ import {
 import { TripSlice, createTripSlice } from './slices/tripSlice';
 import { ExpenseSlice, createExpenseSlice } from './slices/expenseSlice';
 import { CategorySlice, createCategorySlice } from './slices/categorySlice';
-import { TemplateSlice, createTemplateSlice } from './slices/templateSlice';
 
 // v6: trip and expense dates became 'YYYY-MM-DD' date keys, and installs that
 // persisted an empty category list get the defaults back.
-const STORAGE_VERSION = 6;
-const EXPORT_FORMAT_VERSION = 3;
+// v7: expense templates were removed; migration drops them.
+const STORAGE_VERSION = 7;
+const EXPORT_FORMAT_VERSION = 4;
 
 export type HydrationStatus = 'pending' | 'ready' | 'failed';
 
@@ -47,7 +47,7 @@ export interface CoreTripState {
   importDataTransferPayload: (payload: unknown, mode?: DataImportMode) => DataImportResult | null;
 }
 
-export type StoreState = CoreTripState & TripSlice & ExpenseSlice & CategorySlice & TemplateSlice;
+export type StoreState = CoreTripState & TripSlice & ExpenseSlice & CategorySlice;
 
 // Zustand writes the whole state on every set(), even when hydration failed.
 // Writes are only allowed once a read has returned parseable data (or nothing,
@@ -78,7 +78,6 @@ const selectPersistableSlice = (state: StoreState): PersistableStateSlice => ({
   trips: state.trips,
   expenses: state.expenses,
   settlements: state.settlements,
-  expenseTemplates: state.expenseTemplates,
   categories: state.categories,
   currency: state.currency,
 });
@@ -127,7 +126,6 @@ export const useTripStore = create<StoreState>()(
               mode: 'replace',
               importedTrips: importedSlice.trips.length,
               importedExpenses: importedSlice.expenses.length,
-              importedExpenseTemplates: importedSlice.expenseTemplates.length,
               importedCategories: importedSlice.categories.length,
               importedMembers: importedSlice.trips.reduce((sum, trip) => sum + (trip.members?.length || 0), 0),
               importedSettlements: importedSlice.settlements.length,
@@ -144,7 +142,6 @@ export const useTripStore = create<StoreState>()(
           const hasChanges =
             result.importedTrips > 0
             || result.importedExpenses > 0
-            || result.importedExpenseTemplates > 0
             || result.importedCategories > 0
             || result.importedMembers > 0
             || result.importedSettlements > 0;
@@ -159,13 +156,18 @@ export const useTripStore = create<StoreState>()(
       ...createTripSlice(set, get, api),
       ...createExpenseSlice(set, get, api),
       ...createCategorySlice(set, get, api),
-      ...createTemplateSlice(set, get, api),
     }),
     {
       name: 'travel-tracker-storage',
       version: STORAGE_VERSION,
       storage: createJSONStorage(() => guardedStorage),
       migrate: (persistedState, version) => {
+        // v6 data is already normalized; re-validating it all could only drop records.
+        if (version === 6) {
+          const { expenseTemplates: _removed, ...rest } = persistedState as Record<string, unknown>;
+          return rest as Partial<StoreState>;
+        }
+
         if (version < STORAGE_VERSION) {
           return migratePersistedState(persistedState) as Partial<StoreState>;
         }

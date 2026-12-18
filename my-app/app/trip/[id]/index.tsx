@@ -15,9 +15,8 @@ import { type SettlementRecord, type SettlementSuggestion } from '../../../store
 import { Card } from '../../../components/Card';
 import { formatCurrencyValue } from '../../../utils/currency';
 import { getCategoryIconByName } from '../../../utils/categoryIcons';
-import { computeBudgetForecast, getBudgetRiskLabel, getBudgetRiskMessage } from '../../../utils/budgetForecast';
 import { formatDisplayDate } from '../../../utils/date';
-import { exportTripToCSV } from '../../../utils/export';
+import { getElapsedTripDays } from '../../../utils/tripStatus';
 
 export default function TripDashboard() {
   const { id } = useLocalSearchParams();
@@ -50,26 +49,6 @@ export default function TripDashboard() {
   const totalSpent = useMemo(() => {
     return tripExpenses.reduce((sum, expense) => sum + expense.amount, 0);
   }, [tripExpenses]);
-
-  const forecast = useMemo(() => {
-    if (!trip) {
-      return null;
-    }
-
-    // Spending dated before the trip (flights, hotels booked ahead) isn't daily burn.
-    const prepaid = tripExpenses
-      .filter((expense) => expense.date < trip.startDate)
-      .reduce((sum, expense) => sum + expense.amount, 0);
-
-    return computeBudgetForecast({
-      startDate: trip.startDate,
-      endDate: trip.endDate,
-      budget: trip.budget,
-      spent: totalSpent,
-      prepaid,
-      today,
-    });
-  }, [trip, tripExpenses, totalSpent, today]);
 
   const recentExpenses = useMemo(() => {
     return tripExpenses.slice(0, 5);
@@ -126,20 +105,9 @@ export default function TripDashboard() {
     );
   };
 
-  const handleExportTrip = async () => {
-    if (!trip) return;
-
-    try {
-      await exportTripToCSV(trip, tripExpenses, categories, currency);
-    } catch {
-      Alert.alert('Export Failed', 'An error occurred while exporting the trip data.');
-    }
-  };
-
   // Rare actions live behind ⋯ so Delete isn't one tap from Edit. Delete still asks to confirm.
   const handleMoreActions = () => {
     Alert.alert(trip.title, undefined, [
-      { text: 'Export as CSV', onPress: () => void handleExportTrip() },
       { text: 'Delete trip', style: 'destructive', onPress: handleDeleteTrip },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -229,22 +197,13 @@ export default function TripDashboard() {
     );
   };
 
-  // Spend per elapsed day, the same figure as "Burn Rate / Day" in the forecast.
-  const dailyAverage = forecast?.burnRatePerDay || 0;
+  const elapsedDays = getElapsedTripDays(trip, today);
+  // Spending dated before the trip (flights, hotels booked ahead) isn't daily spend.
+  const tripDaySpend = tripExpenses
+    .filter((expense) => expense.date >= trip.startDate)
+    .reduce((sum, expense) => sum + expense.amount, 0);
+  const dailyAverage = elapsedDays > 0 ? tripDaySpend / elapsedDays : 0;
   const budgetLeft = trip.budget - totalSpent;
-  const warningColor = theme.category.orange;
-  // riskTone tints backgrounds and borders; riskTextTone is for text and icons on them.
-  const riskTone = forecast?.riskLevel === 'risk'
-    ? theme.danger
-    : forecast?.riskLevel === 'watch'
-      ? warningColor
-      : theme.success;
-  const riskTextTone = forecast?.riskLevel === 'risk'
-    ? theme.dangerText
-    : forecast?.riskLevel === 'watch'
-      ? warningColor
-      : theme.successText;
-  const riskLabel = getBudgetRiskLabel(forecast?.riskLevel || 'safe');
 
   // Simple analytics logic mapping categories to total amounts
   const analyticsData = categories.map(cat => {
@@ -288,7 +247,7 @@ export default function TripDashboard() {
           <Text style={styles.heroLabel}>TOTAL SPENT ({currency})</Text>
           <Text style={styles.heroAmount}>{formatCurrency(totalSpent)}</Text>
           <View style={styles.badgeRow}>
-            {(forecast?.elapsedDays || 0) > 0 && (
+            {elapsedDays > 0 && (
               <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
                 <Text style={styles.badgeText}>{formatCurrency(dailyAverage)}/Day</Text>
               </View>
@@ -393,59 +352,6 @@ export default function TripDashboard() {
                 </TouchableOpacity>
               )
             })
-          )}
-
-          {forecast && (
-            <Card style={[styles.forecastCard, { borderColor: `${riskTone}30`, backgroundColor: `${riskTone}10` }]}>
-              <View style={styles.forecastHeader}>
-                <View>
-                  <Text style={[styles.forecastTitle, { color: theme.text }]}>Smart Budget Forecast</Text>
-                  <Text style={[styles.forecastSubtitle, { color: theme.textMuted }]}>
-                    Day {forecast.elapsedDays} of {forecast.totalDays} tracked
-                  </Text>
-                </View>
-                <View style={[styles.riskBadge, { backgroundColor: `${riskTone}20` }]}>
-                  <Text style={[styles.riskBadgeText, { color: riskTextTone }]}>{riskLabel}</Text>
-                </View>
-              </View>
-
-              <View style={styles.forecastMetricsRow}>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Projected Total</Text>
-                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
-                    {formatCurrency(forecast.projectedTotal)}
-                  </Text>
-                </View>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>
-                    {forecast.projectedOverrun > 0 ? 'Projected Overrun' : 'Projected Headroom'}
-                  </Text>
-                  <Text style={[styles.forecastMetricValue, { color: forecast.projectedOverrun > 0 ? theme.dangerText : theme.successText }]}>
-                    {formatCurrency(Math.abs(forecast.projectedOverrun))}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.forecastMetricsRow}>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Burn Rate / Day</Text>
-                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
-                    {formatCurrency(forecast.burnRatePerDay)}
-                  </Text>
-                </View>
-                <View style={styles.forecastMetric}>
-                  <Text style={[styles.forecastMetricLabel, { color: theme.textMuted }]}>Recommended Daily Limit</Text>
-                  <Text style={[styles.forecastMetricValue, { color: theme.text }]}>
-                    {formatCurrency(forecast.recommendedDailyLimit)}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={[styles.riskAlert, { backgroundColor: `${riskTone}18` }]}>
-                <AlertTriangle size={14} color={riskTextTone} />
-                <Text style={[styles.riskAlertText, { color: riskTextTone }]}>{getBudgetRiskMessage(forecast, formatCurrency)}</Text>
-              </View>
-            </Card>
           )}
 
           {/* A solo trip gets one line instead of an empty settlement card. Without
@@ -718,63 +624,6 @@ const styles = StyleSheet.create({
   },
   analyticsCard: {
     marginBottom: Sizing.xl,
-  },
-  forecastCard: {
-    borderWidth: 1,
-    marginBottom: Sizing.md,
-    gap: Sizing.md,
-  },
-  forecastHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  forecastTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  forecastSubtitle: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  riskBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Border.pill,
-  },
-  riskBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  forecastMetricsRow: {
-    flexDirection: 'row',
-    gap: Sizing.md,
-  },
-  forecastMetric: {
-    flex: 1,
-    gap: 4,
-  },
-  forecastMetricLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  forecastMetricValue: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  riskAlert: {
-    borderRadius: Border.md,
-    paddingHorizontal: Sizing.sm,
-    paddingVertical: Sizing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Sizing.xs,
-  },
-  riskAlertText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-    lineHeight: 16,
   },
   settlementCard: {
     marginBottom: Sizing.md,
