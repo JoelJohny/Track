@@ -1,14 +1,16 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowRight, FileText } from 'lucide-react-native';
+import { ChevronRight, Luggage } from 'lucide-react-native';
 import { router } from 'expo-router';
 
-import { Colors, Sizing } from '../../constants/theme';
+import { Colors, Sizing, Type } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { useTodayKey } from '../../hooks/use-today';
+import { useFloatingTabBar } from '../../hooks/use-floating-tab-bar';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
+import { PressableScale } from '../../components/PressableScale';
 import { formatCurrencyValue } from '../../utils/currency';
 import { formatDateRange } from '../../utils/date';
 import { sortTripsByDate } from '../../utils/tripStatus';
@@ -16,6 +18,7 @@ import { sortTripsByDate } from '../../utils/tripStatus';
 export default function TripsTab() {
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
+    const { clearance: tabBarClearance } = useFloatingTabBar();
 
     const trips = useTripStore((state) => state.trips);
     const expenses = useTripStore((state) => state.expenses);
@@ -47,7 +50,7 @@ export default function TripsTab() {
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                 {sortedTrips.length === 0 ? (
                     <View style={styles.emptyState}>
-                        <FileText size={48} color={theme.icon} style={{ opacity: 0.5, marginBottom: Sizing.md }} />
+                        <Luggage size={48} color={theme.icon} style={{ opacity: 0.5, marginBottom: Sizing.md }} />
                         <Text style={[styles.emptyStateTitle, { color: theme.text }]}>No trips yet</Text>
                         <Text style={[styles.emptyStateText, { color: theme.textMuted }]}>Trips you add show up here.</Text>
                     </View>
@@ -57,10 +60,9 @@ export default function TripsTab() {
                         const remaining = trip.budget - spent;
 
                         return (
-                            <TouchableOpacity
+                            <PressableScale
                                 key={trip.id}
                                 onPress={() => router.push(`/trip/${trip.id}`)}
-                                activeOpacity={0.85}
                                 accessibilityRole="button"
                                 accessibilityLabel={`Open ${trip.title}`}
                             >
@@ -69,7 +71,7 @@ export default function TripsTab() {
                                         <Text style={[styles.tripTitle, { color: theme.text }]} numberOfLines={1}>
                                             {trip.title}
                                         </Text>
-                                        <ArrowRight size={18} color={theme.icon} />
+                                        <ChevronRight size={20} color={theme.icon} />
                                     </View>
 
                                     <Text style={[styles.tripDates, { color: theme.textMuted }]}>
@@ -93,11 +95,11 @@ export default function TripsTab() {
                                         </View>
                                     </View>
                                 </Card>
-                            </TouchableOpacity>
+                            </PressableScale>
                         );
                     })
                 )}
-                <View style={{ height: 100 }} />
+                <View style={{ height: tabBarClearance }} />
             </ScrollView>
         </SafeAreaView>
     );
@@ -112,8 +114,7 @@ const styles = StyleSheet.create({
         paddingVertical: Sizing.md,
     },
     headerTitle: {
-        fontSize: 24,
-        fontWeight: '700',
+        ...Type.title,
     },
     scrollContent: {
         paddingHorizontal: Sizing.lg,

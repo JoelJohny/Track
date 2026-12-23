@@ -9,6 +9,7 @@ import { useColorScheme } from '../hooks/use-color-scheme';
 import { useTripStore } from '../store/useTripStore';
 import { Button } from '../components/Button';
 import { CATEGORY_ICON_OPTIONS, getCategoryIconByName } from '../utils/categoryIcons';
+import { hapticSuccess } from '../utils/haptics';
 
 const COLOR_SWATCHES = [
   Colors.light.category.blue,
@@ -76,6 +77,7 @@ export default function AddCategoryScreen() {
       color: selectedColor,
     });
 
+    hapticSuccess();
     router.back();
   };
 
@@ -103,7 +105,7 @@ export default function AddCategoryScreen() {
           <View style={styles.previewSection}>
             <View style={[styles.previewCircle, { backgroundColor: selectedColor + '20' }]}>
               <View style={styles.previewIconFrame}>
-                <PreviewIcon color={selectedColor} size={32} strokeWidth={2} />
+                <PreviewIcon color={selectedColor} size={32} />
               </View>
             </View>
             <Text style={[styles.previewName, { color: theme.text }]}>
@@ -134,7 +136,7 @@ export default function AddCategoryScreen() {
             </View>
 
             <View style={[styles.iconSearchBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-              <Search color={theme.icon} size={18} />
+              <Search color={theme.icon} size={20} />
               <TextInput
                 value={iconSearch}
                 onChangeText={setIconSearch}
@@ -164,7 +166,7 @@ export default function AddCategoryScreen() {
                     disabled={isSubmitting}
                   >
                     <View style={styles.iconGlyph}>
-                      <Icon color={isSelected ? selectedColor : theme.icon} size={24} strokeWidth={2} />
+                      <Icon color={isSelected ? selectedColor : theme.icon} size={24} />
                     </View>
                   </TouchableOpacity>
                 )
@@ -191,14 +193,14 @@ export default function AddCategoryScreen() {
                     onPress={() => setSelectedColor(color)}
                     disabled={isSubmitting}
                   >
-                    {isSelected && <Check color="#fff" size={20} strokeWidth={3} />}
+                    {isSelected && <Check color="#fff" size={20} />}
                   </TouchableOpacity>
                 )
               })}
             </View>
           </View>
 
-          <View style={{ height: 100 }} />
+          <View style={{ height: Sizing.lg }} />
         </ScrollView>
 
         {/* Footer */}

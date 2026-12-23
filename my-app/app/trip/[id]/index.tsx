@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, Image, Pressable } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, ArrowLeft, MoreHorizontal, Plus, Pencil, Users, X } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { Colors, Sizing, Border, Shadows } from '../../../constants/theme';
+import { Colors, Sizing, Border, Shadows, Type } from '../../../constants/theme';
 import { useColorScheme } from '../../../hooks/use-color-scheme';
 import { useTodayKey } from '../../../hooks/use-today';
 import { Button } from '../../../components/Button';
@@ -13,9 +13,12 @@ import { useTripStore } from '../../../store/useTripStore';
 import { buildTripSettlementSummary } from '../../../store/slices/expenseSlice';
 import { type SettlementRecord, type SettlementSuggestion } from '../../../store/types';
 import { Card } from '../../../components/Card';
+import { PressableScale } from '../../../components/PressableScale';
 import { formatCurrencyValue } from '../../../utils/currency';
 import { getCategoryIconByName } from '../../../utils/categoryIcons';
 import { formatDisplayDate } from '../../../utils/date';
+import { resolveStoredFileUri } from '../../../utils/files';
+import { hapticWarning } from '../../../utils/haptics';
 import { getElapsedTripDays } from '../../../utils/tripStatus';
 
 export default function TripDashboard() {
@@ -93,6 +96,7 @@ export default function TripDashboard() {
           text: 'Delete trip',
           style: 'destructive',
           onPress: () => {
+            hapticWarning();
             deleteTrip(trip.id);
             // Pop back to where the trip was opened. replace('/(tabs)') pushed a
             // second tab navigator, so Android back landed on a stale copy.
@@ -222,6 +226,13 @@ export default function TripDashboard() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.primary }]} edges={['top']}>
       <StatusBar style="light" />
+      {/* The trip's own photo sits behind the header and total; blue shows when there is none. */}
+      {trip.image ? (
+        <>
+          <Image source={{ uri: resolveStoredFileUri(trip.image) }} style={styles.cover} resizeMode="cover" />
+          <View style={[styles.cover, styles.coverScrim]} />
+        </>
+      ) : null}
       {/* Top Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.iconBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
@@ -319,7 +330,8 @@ export default function TripDashboard() {
               <Text style={[styles.emptyActivityText, { color: theme.textMuted }]}>Tap + to add an expense.</Text>
             </Card>
           ) : (
-            recentExpenses.map((item) => {
+            <Card padding="none" style={styles.activityList}>
+            {recentExpenses.map((item, index) => {
               const category = categories.find(c => c.id === item.categoryId);
               const IconComponent = getCategoryIconByName(category?.icon || 'Coffee');
               const color = category?.color || theme.category.blue;
@@ -329,7 +341,8 @@ export default function TripDashboard() {
               return (
                 <TouchableOpacity
                   key={item.id}
-                  activeOpacity={0.85}
+                  activeOpacity={0.7}
+                  style={[styles.activityRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.divider }]}
                   onPress={() =>
                     router.push({
                       pathname: '/trip/[id]/expense/[expenseId]',
@@ -337,10 +350,9 @@ export default function TripDashboard() {
                     })
                   }
                 >
-                  <Card padding="md" style={styles.activityCard}>
                     <View style={[styles.iconBox, { backgroundColor: color + '20' }]}>
                       <View style={styles.activityIconFrame}>
-                        <IconComponent color={color} size={24} strokeWidth={2.1} />
+                        <IconComponent color={color} size={24} />
                       </View>
                     </View>
                     <View style={styles.activityInfo}>
@@ -350,10 +362,10 @@ export default function TripDashboard() {
                     <Text style={[styles.activityAmount, { color: isRefund ? theme.successText : theme.text }]}>
                       {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
                     </Text>
-                  </Card>
                 </TouchableOpacity>
               )
-            })
+            })}
+            </Card>
           )}
 
           {/* A solo trip gets one line instead of an empty settlement card. Without
@@ -365,18 +377,19 @@ export default function TripDashboard() {
               onPress={() => setIsGroupModalOpen(true)}
               accessibilityRole="button"
             >
-              <Users size={18} color={theme.primaryText} />
+              <Users size={20} color={theme.primaryText} />
               <Text style={[styles.addMembersLinkText, { color: theme.primaryText }]}>Splitting costs? Add members</Text>
             </TouchableOpacity>
           ) : (
           <Card style={styles.settlementCard}>
             <View style={styles.sectionHeader}>
               <View style={styles.groupTitleRow}>
-                <Users size={18} color={theme.primaryText} />
+                <Users size={20} color={theme.primaryText} />
                 <Text style={[styles.sectionTitle, { color: theme.text }]}>Group settlement</Text>
               </View>
               <TouchableOpacity
-                style={[styles.groupManageButton, { backgroundColor: theme.primaryLight }]}
+                style={styles.groupManageButton}
+                hitSlop={8}
                 onPress={() => setIsGroupModalOpen(true)}
               >
                 <Text style={[styles.groupManageButtonText, { color: theme.primaryText }]}>Manage</Text>
@@ -388,7 +401,7 @@ export default function TripDashboard() {
             </Text>
 
             {tripSettlements.length > 0 && (
-              <View style={styles.balanceList}>
+              <View>
                 {tripSettlements.map((settlement) => (
                   <View key={settlement.id} style={[styles.suggestionRow, { borderColor: theme.border }]}>
                     <View style={styles.suggestionInfo}>
@@ -400,7 +413,7 @@ export default function TripDashboard() {
                       </Text>
                     </View>
                     <TouchableOpacity
-                      style={[styles.settleButton, { backgroundColor: `${theme.danger}16` }]}
+                      style={styles.settleButton}
                       onPress={() => handleUndoSettlement(settlement)}
                       accessibilityRole="button"
                       accessibilityLabel="Remove this settlement"
@@ -413,7 +426,7 @@ export default function TripDashboard() {
             )}
 
             <>
-                <View style={styles.balanceList}>
+                <View>
                   {settlementSummary.memberBalances.map((memberBalance) => {
                     const isCreditor = memberBalance.balance > 0;
                     const isDebtor = memberBalance.balance < 0;
@@ -462,7 +475,7 @@ export default function TripDashboard() {
                           <Text style={[styles.suggestionAmount, { color: theme.textMuted }]}>{formatCurrency(suggestion.amount)}</Text>
                         </View>
                         <TouchableOpacity
-                          style={[styles.settleButton, { backgroundColor: theme.primaryLight }]}
+                          style={styles.settleButton}
                           onPress={() => handleSettleSuggestion(suggestion)}
                           accessibilityRole="button"
                           accessibilityLabel={`Record that ${suggestion.fromMemberName} paid ${suggestion.toMemberName}`}
@@ -487,6 +500,7 @@ export default function TripDashboard() {
         onRequestClose={() => setIsGroupModalOpen(false)}
       >
         <View style={styles.groupModalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsGroupModalOpen(false)} accessible={false} />
           <SafeAreaView style={[styles.groupModalCard, { backgroundColor: theme.surface }]}>
             <View style={styles.groupModalHeader}>
               <Text style={[styles.groupModalTitle, { color: theme.text }]}>Trip members</Text>
@@ -519,7 +533,7 @@ export default function TripDashboard() {
                   <View key={member.id} style={[styles.groupMemberRow, { borderColor: theme.border }]}>
                     <Text style={[styles.groupMemberName, { color: theme.text }]}>{member.name}</Text>
                     <TouchableOpacity
-                      style={[styles.groupRemoveButton, { backgroundColor: `${theme.danger}16` }]}
+                      style={styles.groupRemoveButton}
                       onPress={() => handleRemoveMember(member.id, member.name)}
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${member.name}`}
@@ -535,14 +549,15 @@ export default function TripDashboard() {
       </Modal>
 
       {/* Floating Add Expense Button */}
-      <TouchableOpacity
+      <PressableScale
+        rippleColor="rgba(255,255,255,0.25)"
         style={[styles.fab, { backgroundColor: theme.primary, bottom: Math.max(Sizing.xl, insets.bottom + Sizing.md), ...Shadows.lg }]}
         onPress={() => router.push({ pathname: '/add-expense', params: { tripId } })}
         accessibilityRole="button"
         accessibilityLabel="Add expense"
       >
         <Plus size={32} color="#fff" />
-      </TouchableOpacity>
+      </PressableScale>
     </SafeAreaView>
   );
 }
@@ -567,9 +582,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
+    ...Type.headline,
     color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
     // Shrinks (with an ellipsis) so a long title can't push the action buttons off screen.
     flex: 1,
     marginHorizontal: Sizing.sm,
@@ -583,17 +597,14 @@ const styles = StyleSheet.create({
     paddingVertical: Sizing.xl,
   },
   heroLabel: {
+    ...Type.secondary,
     color: 'rgba(255,255,255,0.8)',
-    fontSize: 14,
     fontWeight: '600',
     marginBottom: Sizing.sm,
   },
   heroAmount: {
-    fontVariant: ['tabular-nums'],
-    letterSpacing: -0.4,
+    ...Type.hero,
     color: '#fff',
-    fontSize: 40,
-    fontWeight: '700',
     marginBottom: Sizing.md,
   },
   badgeRow: {
@@ -609,8 +620,8 @@ const styles = StyleSheet.create({
     borderRadius: Border.pill,
   },
   badgeText: {
+    ...Type.secondary,
     color: '#fff',
-    fontSize: 14,
     fontWeight: '600',
   },
   scrollViewContent: {
@@ -638,40 +649,34 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   groupManageButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: Border.pill,
+    paddingVertical: Sizing.xs,
   },
   groupManageButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.secondary,
+    fontWeight: '600',
   },
   groupSettlementMeta: {
-    fontSize: 12,
+    ...Type.caption,
+    fontWeight: '400',
     marginTop: -Sizing.sm,
   },
   groupEmptyText: {
-    fontSize: 13,
+    ...Type.secondary,
     lineHeight: 18,
   },
-  balanceList: {
-    gap: Sizing.sm,
-  },
   balanceItem: {
-    borderWidth: 1,
-    borderRadius: Border.md,
-    paddingHorizontal: Sizing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingVertical: Sizing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   balanceName: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '600',
   },
   balanceValue: {
-    fontSize: 13,
+    ...Type.secondary,
     fontWeight: '700',
   },
   unassignedNotice: {
@@ -683,25 +688,21 @@ const styles = StyleSheet.create({
     gap: Sizing.xs,
   },
   unassignedNoticeText: {
+    ...Type.caption,
     flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
     lineHeight: 16,
   },
   suggestionSection: {
     gap: Sizing.sm,
   },
   suggestionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Type.headline,
   },
   suggestionEmptyText: {
-    fontSize: 13,
+    ...Type.secondary,
   },
   suggestionRow: {
-    borderWidth: 1,
-    borderRadius: Border.md,
-    paddingHorizontal: Sizing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingVertical: Sizing.sm,
     flexDirection: 'row',
     alignItems: 'center',
@@ -713,21 +714,19 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   suggestionText: {
-    fontSize: 13,
+    ...Type.secondary,
     fontWeight: '600',
   },
   suggestionAmount: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.caption,
   },
   settleButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: Border.pill,
+    paddingHorizontal: Sizing.xs,
+    paddingVertical: Sizing.xs,
   },
   settleButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.secondary,
+    fontWeight: '600',
   },
   groupModalOverlay: {
     flex: 1,
@@ -748,8 +747,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   groupModalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Type.headline,
   },
   groupModalCloseButton: {
     width: 30,
@@ -767,38 +765,34 @@ const styles = StyleSheet.create({
     gap: Sizing.sm,
   },
   groupMemberInput: {
+    ...Type.body,
     flex: 1,
-    fontSize: 14,
     height: 40,
   },
   groupMemberAddButton: {
     paddingHorizontal: Sizing.md,
   },
   groupMemberList: {
-    gap: Sizing.sm,
     paddingBottom: Sizing.lg,
   },
   groupMemberRow: {
-    borderWidth: 1,
-    borderRadius: Border.md,
-    paddingHorizontal: Sizing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingVertical: Sizing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   groupMemberName: {
-    fontSize: 14,
+    ...Type.body,
     fontWeight: '600',
   },
   groupRemoveButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Border.pill,
+    paddingHorizontal: Sizing.xs,
+    paddingVertical: Sizing.xs,
   },
   groupRemoveButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.secondary,
+    fontWeight: '600',
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -807,8 +801,7 @@ const styles = StyleSheet.create({
     marginBottom: Sizing.lg,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Type.headline,
   },
   addMembersLink: {
     flexDirection: 'row',
@@ -819,7 +812,7 @@ const styles = StyleSheet.create({
     marginBottom: Sizing.md,
   },
   addMembersLinkText: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '600',
   },
   chartContainer: {
@@ -832,12 +825,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Sizing.md,
   },
   analyticsEmptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...Type.headline,
     marginBottom: Sizing.xs,
   },
   analyticsEmptyText: {
-    fontSize: 13,
+    ...Type.secondary,
     textAlign: 'center',
     lineHeight: 18,
   },
@@ -849,12 +841,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   barLabel: {
-    fontSize: 12,
+    ...Type.secondary,
     fontWeight: '500',
   },
   barAmount: {
+    ...Type.secondary,
     fontVariant: ['tabular-nums'],
-    fontSize: 14,
     fontWeight: '600',
   },
   barTrack: {
@@ -874,7 +866,7 @@ const styles = StyleSheet.create({
     marginBottom: Sizing.md,
   },
   seeAllText: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '600',
   },
   emptyActivityCard: {
@@ -885,20 +877,21 @@ const styles = StyleSheet.create({
     marginBottom: Sizing.md,
   },
   emptyActivityTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...Type.headline,
     marginBottom: Sizing.xs,
   },
   emptyActivityText: {
-    fontSize: 13,
+    ...Type.secondary,
     textAlign: 'center',
     lineHeight: 18,
   },
-  activityCard: {
+  activityList: {
+    marginBottom: Sizing.md,
+  },
+  activityRow: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: Sizing.md,
-    marginBottom: Sizing.md,
   },
   iconBox: {
     width: 48,
@@ -918,17 +911,27 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   activityTitle: {
-    fontSize: 16,
+    ...Type.body,
     fontWeight: '600',
     marginBottom: 4,
   },
   activityDate: {
-    fontSize: 12,
+    ...Type.secondary,
   },
   activityAmount: {
+    ...Type.body,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
-    fontSize: 16,
-    fontWeight: '700',
+  },
+  cover: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 460,
+  },
+  coverScrim: {
+    backgroundColor: 'rgba(0,0,0,0.35)',
   },
   fab: {
     position: 'absolute',

@@ -1,22 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, ArrowRight, TrendingUp, Moon, Sun } from 'lucide-react-native';
+import { Plus, ChevronRight, Compass, Moon, Sun } from 'lucide-react-native';
 import { router } from 'expo-router';
 
-import { Colors, Sizing, Border, Shadows } from '../../constants/theme';
+import { Colors, Sizing, Border, Shadows, Type } from '../../constants/theme';
 import { useColorScheme, useThemeContext } from '../../hooks/use-color-scheme';
 import { useFloatingTabBar } from '../../hooks/use-floating-tab-bar';
 import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
+import { PressableScale } from '../../components/PressableScale';
 import { formatCurrencyValue } from '../../utils/currency';
 import { formatDateRange, formatDisplayDate } from '../../utils/date';
 import { resolveStoredFileUri } from '../../utils/files';
 import { getTripStatus, TripStatus as TripTab } from '../../utils/tripStatus';
 
 const TAB_OPTIONS: TripTab[] = ['Active', 'Upcoming', 'Past'];
-const FALLBACK_COVER = 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b';
 
 export default function TripsDashboard() {
   const colorScheme = useColorScheme() ?? 'light';
@@ -88,7 +88,7 @@ export default function TripsDashboard() {
       <View style={styles.header}>
         <View style={styles.headerTitleContainer}>
           <View style={[styles.logoCircle, { backgroundColor: theme.primaryLight }]}>
-            <TrendingUp size={16} color={theme.primaryText} strokeWidth={3} />
+            <Compass size={20} color={theme.primaryText} />
           </View>
           <Text style={[styles.headerTitle, { color: theme.text }]}>TripTrack</Text>
         </View>
@@ -98,7 +98,7 @@ export default function TripsDashboard() {
             accessibilityRole="button"
             accessibilityLabel={manualTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
           >
-            {manualTheme === 'dark' ? <Sun color={theme.icon} size={28} /> : <Moon color={theme.icon} size={28} />}
+            {manualTheme === 'dark' ? <Sun color={theme.icon} size={24} /> : <Moon color={theme.icon} size={24} />}
           </TouchableOpacity>
         </View>
       </View>
@@ -137,16 +137,21 @@ export default function TripsDashboard() {
         {/* Featured Card */}
         {featuredTrip ? (
           <>
-            <TouchableOpacity
-              activeOpacity={0.9}
+            <PressableScale
               onPress={() => router.push(`/trip/${featuredTrip.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${featuredTrip.title}`}
             >
               <Card padding="none" style={styles.featuredCard}>
-                <Image
-                  source={{ uri: featuredTrip.image ? resolveStoredFileUri(featuredTrip.image) : FALLBACK_COVER }}
-                  style={styles.featuredImage}
-                  resizeMode="cover"
-                />
+                {featuredTrip.image ? (
+                  <Image
+                    source={{ uri: resolveStoredFileUri(featuredTrip.image) }}
+                    style={styles.featuredImage}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={[styles.featuredImage, styles.fallbackCover]} />
+                )}
                 <View style={styles.overlay} />
 
                 <View style={styles.featuredContent}>
@@ -184,7 +189,7 @@ export default function TripsDashboard() {
                   </View>
                 </View>
               </Card>
-            </TouchableOpacity>
+            </PressableScale>
           </>
         ) : (
           <View style={styles.emptyState}>
@@ -216,40 +221,46 @@ export default function TripsDashboard() {
             </View>
 
             {otherTrips.map(trip => (
-              <TouchableOpacity key={trip.id} onPress={() => router.push(`/trip/${trip.id}`)}>
+              <PressableScale
+                key={trip.id}
+                onPress={() => router.push(`/trip/${trip.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${trip.title}`}
+              >
                 <Card padding="md" style={styles.upcomingCard}>
-                  <Image
-                    source={{ uri: trip.image ? resolveStoredFileUri(trip.image) : FALLBACK_COVER }}
-                    style={styles.upcomingImage}
-                  />
+                  {trip.image ? (
+                    <Image source={{ uri: resolveStoredFileUri(trip.image) }} style={styles.upcomingImage} />
+                  ) : (
+                    <View style={[styles.upcomingImage, styles.fallbackCover, styles.fallbackThumb]}>
+                      <Text style={styles.fallbackInitial}>{Array.from(trip.title.trim())[0]?.toUpperCase() ?? ''}</Text>
+                    </View>
+                  )}
                   <View style={styles.upcomingInfo}>
                     <Text style={[styles.upcomingTitle, { color: theme.text }]}>{trip.title}</Text>
                     <Text style={[styles.upcomingDates, { color: theme.textMuted }]}>
                       {formatDisplayDate(trip.startDate)}
                     </Text>
                   </View>
-                  <View style={[styles.iconButton, { backgroundColor: theme.primary }]}>
-                    <ArrowRight size={20} color="#fff" />
-                  </View>
+                  <ChevronRight size={20} color={theme.icon} />
                 </Card>
-              </TouchableOpacity>
+              </PressableScale>
             ))}
           </>
         )}
 
-        {/* Spacer for bottom tab bar */}
-        <View style={{ height: 100 }} />
+        <View style={{ height: fabBottom }} />
       </ScrollView>
 
       {/* FAB - Creates a new trip */}
-      <TouchableOpacity
+      <PressableScale
+        rippleColor="rgba(255,255,255,0.25)"
         style={[styles.fab, { backgroundColor: theme.primary, bottom: fabBottom, ...Shadows.lg }]}
         onPress={() => router.push('/create-trip')}
         accessibilityRole="button"
         accessibilityLabel="Create trip"
       >
         <Plus size={32} color="#fff" />
-      </TouchableOpacity>
+      </PressableScale>
     </SafeAreaView>
   );
 }
@@ -278,8 +289,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...Type.title,
   },
   scrollContent: {
     paddingHorizontal: Sizing.lg,
@@ -298,7 +308,7 @@ const styles = StyleSheet.create({
     borderRadius: Border.pill,
   },
   segmentText: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '500',
   },
   segmentTextActive: {
@@ -336,7 +346,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   badgeText: {
-    fontSize: 12,
+    ...Type.caption,
     fontWeight: '600',
   },
   featuredBottom: {
@@ -345,14 +355,14 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   featuredDates: {
+    ...Type.caption,
+    fontWeight: '400',
     color: '#E2E8F0',
-    fontSize: 12,
     marginBottom: 4,
   },
   featuredTitle: {
+    ...Type.title,
     color: '#ffffff',
-    fontSize: 24,
-    fontWeight: '700',
     marginBottom: 8,
   },
   featuredInfo: {
@@ -366,14 +376,14 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   featuredSpent: {
+    ...Type.headline,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
     color: '#ffffff',
-    fontSize: 20,
-    fontWeight: '700',
   },
   featuredSpentOf: {
+    ...Type.secondary,
     color: '#E2E8F0',
-    fontSize: 13,
     fontWeight: '500',
   },
   progressTrack: {
@@ -393,11 +403,10 @@ const styles = StyleSheet.create({
     marginBottom: Sizing.md,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    ...Type.headline,
   },
   seeAllText: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '500',
   },
   upcomingCard: {
@@ -405,6 +414,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: Sizing.sm,
     gap: Sizing.md,
+    marginBottom: Sizing.sm,
   },
   upcomingImage: {
     width: 60,
@@ -416,18 +426,23 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   upcomingTitle: {
-    fontSize: 16,
+    ...Type.body,
     fontWeight: '600',
   },
   upcomingDates: {
-    fontSize: 12,
+    ...Type.secondary,
   },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  // Brand blue in both themes, so the white text and status badge read the same as on a photo.
+  fallbackCover: {
+    backgroundColor: Colors.light.primary,
+  },
+  fallbackThumb: {
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  fallbackInitial: {
+    ...Type.title,
+    color: '#fff',
   },
   fab: {
     position: 'absolute',
@@ -444,13 +459,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...Type.headline,
     marginBottom: Sizing.sm,
     textAlign: 'center',
   },
   emptySubtitle: {
-    fontSize: 14,
+    ...Type.secondary,
     textAlign: 'center',
     lineHeight: 20,
   }

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, CalendarDays, Eye, File as FileIcon, FileImage, FileText, Hash, Pencil, Split, Tag, Trash2, Users, X } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
+import { hapticWarning } from '../../../../utils/haptics';
 import { Image } from 'expo-image';
 import Pdf from 'react-native-pdf';
 
@@ -167,6 +168,7 @@ export default function ExpenseDetailsScreen() {
                             return;
                         }
                         isDeletingRef.current = true;
+                        hapticWarning();
                         setDeletedExpense(expense);
                         router.back();
                         deleteExpense(expense.id);
@@ -180,7 +182,7 @@ export default function ExpenseDetailsScreen() {
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
             <View style={styles.header}>
                 <TouchableOpacity style={styles.iconButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
-                    <ArrowLeft color={theme.text} size={22} />
+                    <ArrowLeft color={theme.text} size={24} />
                 </TouchableOpacity>
                 <Text style={[styles.headerTitle, { color: theme.text }]}>Expense details</Text>
                 <TouchableOpacity
@@ -197,7 +199,7 @@ export default function ExpenseDetailsScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Edit expense"
                 >
-                    <Pencil color={theme.primaryText} size={18} />
+                    <Pencil color={theme.primaryText} size={20} />
                 </TouchableOpacity>
             </View>
 
@@ -205,7 +207,7 @@ export default function ExpenseDetailsScreen() {
                 <Card style={styles.summaryCard}>
                     <View style={styles.summaryRow}>
                         <View style={[styles.categoryBubble, { backgroundColor: `${category?.color || theme.primary}20` }]}>
-                            <CategoryIcon color={category?.color || theme.primary} size={22} strokeWidth={2.1} />
+                            <CategoryIcon color={category?.color || theme.primary} size={24} />
                         </View>
                         <View style={styles.summaryInfo}>
                             <Text style={[styles.title, { color: theme.text }]}>{expense.title}</Text>
@@ -307,7 +309,7 @@ export default function ExpenseDetailsScreen() {
                                             </Text>
                                         </View>
                                         <TouchableOpacity
-                                            style={[styles.viewButton, { backgroundColor: theme.primaryLight }]}
+                                            style={styles.viewButton}
                                             onPress={() => {
                                                 void handleOpenAttachment(attachment);
                                             }}
@@ -330,7 +332,7 @@ export default function ExpenseDetailsScreen() {
                     activeOpacity={0.8}
                     accessibilityRole="button"
                 >
-                    <Trash2 color={theme.dangerText} size={18} />
+                    <Trash2 color={theme.dangerText} size={20} />
                     <Text style={[styles.deleteButtonText, { color: theme.dangerText }]}>Delete expense</Text>
                 </TouchableOpacity>
             </ScrollView>
@@ -473,9 +475,8 @@ const styles = StyleSheet.create({
         gap: Sizing.sm,
     },
     attachmentRow: {
-        borderWidth: 1,
-        borderRadius: Border.md,
-        padding: Sizing.sm,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        paddingVertical: Sizing.sm,
         flexDirection: 'row',
         alignItems: 'center',
         gap: Sizing.sm,
@@ -502,13 +503,12 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        borderRadius: Border.pill,
-        paddingHorizontal: 10,
+        paddingHorizontal: Sizing.xs,
         paddingVertical: 6,
     },
     viewButtonText: {
-        fontSize: 12,
-        fontWeight: '700',
+        fontSize: 14,
+        fontWeight: '600',
     },
     deleteButton: {
         flexDirection: 'row',

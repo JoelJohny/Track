@@ -6,6 +6,7 @@ import {
   Linking,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,11 +16,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  AlignLeft,
   Calendar,
   Check,
   ChevronDown,
   ChevronUp,
+  LayoutGrid,
+  StickyNote,
   Tag,
   Users,
   X,
@@ -32,12 +34,13 @@ import * as Sharing from 'expo-sharing';
 import { Image } from 'expo-image';
 import Pdf from 'react-native-pdf';
 
-import { Border, Colors, Sizing } from '../constants/theme';
+import { Border, Colors, Sizing, Type } from '../constants/theme';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { AttachmentManager } from '../components/expense/AttachmentManager';
 import { CurrencyConverter } from '../components/expense/CurrencyConverter';
 import { SplitExpenseManager } from '../components/expense/SplitExpenseManager';
+import { hapticSuccess } from '../utils/haptics';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { getCurrencySymbol } from '../utils/currency';
 import { getCategoryIconByName } from '../utils/categoryIcons';
@@ -807,6 +810,7 @@ export default function AddExpenseScreen() {
       return;
     }
 
+    hapticSuccess();
     router.back();
   };
 
@@ -948,7 +952,7 @@ export default function AddExpenseScreen() {
                     ]}
                   >
                     <View style={styles.categoryIconFrame}>
-                      <Icon color={isSelected ? '#fff' : category.color} size={24} strokeWidth={2.1} />
+                      <Icon color={isSelected ? '#fff' : category.color} size={24} />
                     </View>
                   </View>
                   <Text style={[styles.categoryTitle, { color: theme.text }]} numberOfLines={1}>
@@ -964,7 +968,7 @@ export default function AddExpenseScreen() {
             onPress={() => router.push({ pathname: '/select-category', params: { selectedId: selectedCategory } })}
             disabled={isSubmitting || isAddingAttachment}
           >
-            <AlignLeft color={theme.primaryText} size={20} />
+            <LayoutGrid color={theme.primaryText} size={20} />
             <Text style={[styles.browseBtnText, { color: theme.primaryText }]}>All categories</Text>
           </TouchableOpacity>
 
@@ -984,7 +988,7 @@ export default function AddExpenseScreen() {
                   const Icon = getCategoryIconByName(currentCategory.icon);
                   return (
                     <View style={styles.selectedCategoryIconFrame}>
-                      <Icon color={currentCategory.color} size={18} strokeWidth={2.1} />
+                      <Icon color={currentCategory.color} size={20} />
                     </View>
                   );
                 })()}
@@ -1029,7 +1033,7 @@ export default function AddExpenseScreen() {
               placeholder="Add a description…"
               value={note}
               onChangeText={setNote}
-              leftIcon={<AlignLeft color={theme.icon} size={20} />}
+              leftIcon={<StickyNote color={theme.icon} size={20} />}
               editable={!isSubmitting && !isAddingAttachment}
             />
 
@@ -1115,11 +1119,12 @@ export default function AddExpenseScreen() {
 
       <Modal animationType="slide" transparent visible={isCalendarOpen} onRequestClose={() => setIsCalendarOpen(false)}>
         <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsCalendarOpen(false)} accessible={false} />
           <View style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
             <View style={styles.calendarHeader}>
               <Text style={[styles.calendarTitle, { color: theme.text }]}>Select expense date</Text>
               <TouchableOpacity
-                style={[styles.doneButton, { backgroundColor: theme.primaryLight }]}
+                style={styles.doneButton}
                 onPress={() => setIsCalendarOpen(false)}
                 disabled={isSubmitting || isAddingAttachment}
               >
@@ -1207,11 +1212,10 @@ const styles = StyleSheet.create({
     gap: Sizing.sm,
   },
   notFoundTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Type.headline,
   },
   notFoundText: {
-    fontSize: 14,
+    ...Type.secondary,
     textAlign: 'center',
   },
   header: {
@@ -1225,8 +1229,7 @@ const styles = StyleSheet.create({
     padding: Sizing.sm,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    ...Type.headline,
   },
   scrollContent: {
     paddingHorizontal: Sizing.lg,
@@ -1243,12 +1246,11 @@ const styles = StyleSheet.create({
     marginBottom: Sizing.sm,
   },
   amountLabel: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '600',
   },
   amountCurrencyHint: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.caption,
   },
   typeSwitch: {
     flexDirection: 'row',
@@ -1263,8 +1265,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   typeButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
+    ...Type.secondary,
+    fontWeight: '600',
   },
   amountInputContainer: {
     flexDirection: 'row',
@@ -1284,21 +1286,16 @@ const styles = StyleSheet.create({
     marginRight: Sizing.xs,
   },
   signChipText: {
-    fontSize: 22,
-    fontWeight: '700',
+    ...Type.title,
     lineHeight: 24,
   },
   currency: {
-    fontSize: 28,
-    fontWeight: '700',
+    ...Type.title,
     marginRight: 6,
   },
   amountInput: {
+    ...Type.display,
     flex: 1,
-    fontSize: 34,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-    letterSpacing: -0.3,
     paddingVertical: 0,
     height: '100%',
   },
@@ -1308,21 +1305,23 @@ const styles = StyleSheet.create({
     borderRadius: Border.md,
   },
   currencyCode: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.caption,
+    fontWeight: '600',
   },
   amountHint: {
+    ...Type.caption,
+    fontWeight: '400',
     marginTop: 8,
-    fontSize: 12,
   },
   fxHint: {
+    ...Type.caption,
+    fontWeight: '400',
     marginTop: 4,
-    fontSize: 12,
   },
   fxPreview: {
-    marginTop: 2,
-    fontSize: 12,
+    ...Type.caption,
     fontWeight: '600',
+    marginTop: 2,
   },
   groupCard: {
     borderWidth: 1,
@@ -1343,16 +1342,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   groupHeaderTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
+    ...Type.caption,
+    fontWeight: '600',
   },
   groupHeaderSubtitle: {
-    fontSize: 11,
-    fontWeight: '500',
+    ...Type.caption,
   },
   groupFieldLabel: {
-    fontSize: 12,
+    ...Type.caption,
     fontWeight: '600',
   },
   groupMemberChips: {
@@ -1368,8 +1365,8 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   groupMemberChipText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.caption,
+    fontWeight: '600',
   },
   groupSplitHeaderRow: {
     flexDirection: 'row',
@@ -1389,12 +1386,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   splitModeButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.caption,
+    fontWeight: '600',
   },
   selectAllText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.caption,
+    fontWeight: '600',
   },
   customSplitSection: {
     gap: Sizing.xs,
@@ -1405,8 +1402,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   customSplitTitle: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.caption,
+    fontWeight: '600',
   },
   customSplitRow: {
     borderWidth: 1,
@@ -1419,8 +1416,8 @@ const styles = StyleSheet.create({
     gap: Sizing.sm,
   },
   customSplitMemberName: {
+    ...Type.secondary,
     flex: 1,
-    fontSize: 13,
     fontWeight: '600',
   },
   customSplitInputWrap: {
@@ -1430,15 +1427,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   customSplitCurrency: {
-    fontSize: 12,
+    ...Type.caption,
     fontWeight: '600',
     marginRight: 4,
   },
   customSplitInput: {
+    ...Type.body,
+    fontWeight: '600',
     minWidth: 80,
     textAlign: 'right',
-    fontSize: 15,
-    fontWeight: '700',
     paddingVertical: 2,
   },
   customSplitSummaryRow: {
@@ -1448,11 +1445,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   customSplitSummaryText: {
-    fontSize: 12,
+    ...Type.caption,
     fontWeight: '600',
   },
   groupSplitHint: {
-    fontSize: 12,
+    ...Type.caption,
+    fontWeight: '400',
     lineHeight: 18,
   },
   sectionHeader: {
@@ -1481,8 +1479,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   categoryTitle: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.caption,
   },
   browseBtn: {
     flexDirection: 'row',
@@ -1494,7 +1491,7 @@ const styles = StyleSheet.create({
     marginBottom: Sizing.md,
   },
   browseBtnText: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '600',
   },
   selectedCategoryBanner: {
@@ -1521,7 +1518,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   selectedCatText: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '600',
   },
   formSection: {
@@ -1546,14 +1543,14 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   extraRowTitle: {
-    fontSize: 14,
+    ...Type.body,
     fontWeight: '600',
   },
   extraRowSubtitle: {
-    fontSize: 12,
+    ...Type.secondary,
   },
   label: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '500',
     marginBottom: Sizing.xs,
   },
@@ -1567,7 +1564,7 @@ const styles = StyleSheet.create({
     gap: Sizing.sm,
   },
   dateButtonText: {
-    fontSize: 15,
+    ...Type.body,
     fontWeight: '500',
   },
   attachmentSection: {
@@ -1581,8 +1578,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   attachmentCount: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.caption,
   },
   attachmentButtonRow: {
     flexDirection: 'row',
@@ -1598,12 +1594,11 @@ const styles = StyleSheet.create({
     borderRadius: Border.md,
   },
   attachmentButtonText: {
-    fontSize: 13,
+    ...Type.secondary,
     fontWeight: '600',
   },
   attachmentProcessingText: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.caption,
   },
   emptyAttachmentState: {
     borderWidth: 1,
@@ -1616,8 +1611,9 @@ const styles = StyleSheet.create({
     gap: Sizing.sm,
   },
   emptyAttachmentText: {
+    ...Type.caption,
+    fontWeight: '400',
     flex: 1,
-    fontSize: 12,
     lineHeight: 18,
   },
   attachmentList: {
@@ -1644,12 +1640,11 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   attachmentName: {
-    fontSize: 14,
+    ...Type.secondary,
     fontWeight: '600',
   },
   attachmentMeta: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.caption,
   },
   attachmentActions: {
     flexDirection: 'row',
@@ -1713,19 +1708,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Sizing.xs,
   },
   calendarTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...Type.headline,
   },
   doneButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: Sizing.xs,
     paddingVertical: 8,
-    borderRadius: Border.pill,
   },
   doneText: {
-    fontSize: 13,
-    fontWeight: '700',
+    ...Type.body,
+    fontWeight: '600',
   },
 });

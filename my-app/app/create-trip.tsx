@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, KeyboardAvoidingView, Platform, Alert, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, KeyboardAvoidingView, Platform, Alert, Modal, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hapticSuccess } from '../utils/haptics';
 import { X, Image as ImageIcon, Calendar, Check } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -211,6 +212,7 @@ export default function CreateTripScreen() {
             return;
         }
 
+        hapticSuccess();
         router.back();
     };
 
@@ -316,10 +318,11 @@ export default function CreateTripScreen() {
 
             <Modal animationType="slide" transparent visible={isCalendarOpen} onRequestClose={() => setIsCalendarOpen(false)}>
                 <View style={styles.modalOverlay}>
+                    <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsCalendarOpen(false)} accessible={false} />
                     <View style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
                         <View style={styles.calendarHeader}>
                             <Text style={[styles.calendarTitle, { color: theme.text }]}>Select trip dates</Text>
-                            <TouchableOpacity style={[styles.doneButton, { backgroundColor: theme.primaryLight }]} onPress={() => setIsCalendarOpen(false)}>
+                            <TouchableOpacity style={styles.doneButton} onPress={() => setIsCalendarOpen(false)}>
                                 <Check size={16} color={theme.primaryText} />
                                 <Text style={[styles.doneText, { color: theme.primaryText }]}>Done</Text>
                             </TouchableOpacity>
@@ -506,12 +509,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        paddingHorizontal: 12,
+        paddingHorizontal: Sizing.xs,
         paddingVertical: 8,
-        borderRadius: Border.pill,
     },
     doneText: {
-        fontSize: 13,
-        fontWeight: '700',
+        fontSize: 16,
+        fontWeight: '600',
     },
 });

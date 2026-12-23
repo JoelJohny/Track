@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
-import { Home, FileText, PieChart, Settings } from 'lucide-react-native';
+import { Home, Luggage, PieChart, Settings } from 'lucide-react-native';
 
 import { Colors, Shadows } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
@@ -33,28 +33,28 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, size }) => <Home size={size || 24} color={color} strokeWidth={2.5} />,
+          tabBarIcon: ({ color, size }) => <Home size={size || 24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="trips"
         options={{
           title: 'Trips',
-          tabBarIcon: ({ color, size }) => <FileText size={size || 24} color={color} strokeWidth={2.5} />,
+          tabBarIcon: ({ color, size }) => <Luggage size={size || 24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="stats"
         options={{
           title: 'Stats',
-          tabBarIcon: ({ color, size }) => <PieChart size={size || 24} color={color} strokeWidth={2.5} />,
+          tabBarIcon: ({ color, size }) => <PieChart size={size || 24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color, size }) => <Settings size={size || 24} color={color} strokeWidth={2.5} />,
+          tabBarIcon: ({ color, size }) => <Settings size={size || 24} color={color} />,
         }}
       />
     </Tabs>

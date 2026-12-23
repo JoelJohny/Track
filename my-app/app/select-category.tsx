@@ -8,6 +8,7 @@ import { Colors, Sizing, Border } from '../constants/theme';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { useTripStore } from '../store/useTripStore';
 import { getCategoryIconByName } from '../utils/categoryIcons';
+import { hapticSelection } from '../utils/haptics';
 
 export default function SelectCategoryScreen() {
   const colorScheme = useColorScheme() ?? 'light';
@@ -35,6 +36,7 @@ export default function SelectCategoryScreen() {
     }
     isLeavingRef.current = true;
     setSelectedCategoryId(catId);
+    hapticSelection();
     router.back();
   };
 
@@ -53,7 +55,7 @@ export default function SelectCategoryScreen() {
         <View style={styles.listLeft}>
           <View style={[styles.listIconBox, { backgroundColor: cat.color + '20' }]}>
             <View style={styles.listIconFrame}>
-              <Icon color={cat.color} size={20} strokeWidth={2.1} />
+              <Icon color={cat.color} size={20} />
             </View>
           </View>
           <Text style={[styles.listTitle, { color: theme.text }]}>{cat.name}</Text>

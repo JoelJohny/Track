@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Modal, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, ChevronRight, Download, Globe, Palette, RefreshCw, Smartphone, Moon, Sun, Upload, X } from 'lucide-react-native';
+import { Check, ChevronRight, Download, RefreshCw, Smartphone, Moon, Sun, Upload, X } from 'lucide-react-native';
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Updates from 'expo-updates';
 
-import { Colors, Sizing, Border } from '../../constants/theme';
+import { Colors, Sizing, Border, Type } from '../../constants/theme';
 import { areUpdatesSupported, checkAndFetchUpdate, promptToRestartForUpdate } from '../../hooks/use-app-updates';
 import { useColorScheme, useThemeContext } from '../../hooks/use-color-scheme';
+import { useFloatingTabBar } from '../../hooks/use-floating-tab-bar';
 import { useTripStore } from '../../store/useTripStore';
 import { previewImportPayload } from '../../store/migration';
 import { Card } from '../../components/Card';
@@ -112,6 +113,7 @@ const THEME_OPTIONS = [
 
 export default function ProfileTab() {
     const colorScheme = useColorScheme() ?? 'light';
+    const { clearance: tabBarClearance } = useFloatingTabBar();
     const theme = Colors[colorScheme];
     const { mode: themeMode, setTheme } = useThemeContext();
 
@@ -407,9 +409,6 @@ export default function ProfileTab() {
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                 <Card style={styles.sectionCard}>
                     <View style={styles.sectionHeader}>
-                        <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <Palette color={theme.primaryText} size={20} />
-                        </View>
                         <View>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>Theme</Text>
                             <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Match your phone, or stay light or dark.</Text>
@@ -427,8 +426,7 @@ export default function ProfileTab() {
                                     style={[
                                         styles.currencyRow,
                                         {
-                                            backgroundColor: isSelected ? theme.primaryLight : theme.surface,
-                                            borderColor: isSelected ? theme.primary : theme.border,
+                                            backgroundColor: isSelected ? theme.primaryLight : 'transparent',
                                         },
                                     ]}
                                     onPress={() => setTheme(option.id)}
@@ -447,7 +445,7 @@ export default function ProfileTab() {
 
                                     {isSelected && (
                                         <View style={[styles.selectedCircle, { backgroundColor: theme.primary }]}>
-                                            <Check color="#fff" size={14} strokeWidth={3} />
+                                            <Check color="#fff" size={14} />
                                         </View>
                                     )}
                                 </TouchableOpacity>
@@ -464,9 +462,6 @@ export default function ProfileTab() {
                         accessibilityRole="button"
                         accessibilityLabel={`Currency, ${currency}. Change currency`}
                     >
-                        <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <Globe color={theme.primaryText} size={20} />
-                        </View>
                         <View style={styles.sectionHeaderText}>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>Currency</Text>
                             <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>
@@ -482,9 +477,6 @@ export default function ProfileTab() {
 
                 <Card style={styles.sectionCard}>
                     <View style={styles.sectionHeader}>
-                        <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <Download color={theme.primaryText} size={20} />
-                        </View>
                         <View>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>Data backup & restore</Text>
                             <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>JSON is a full backup; CSV is for spreadsheets.</Text>
@@ -497,7 +489,7 @@ export default function ProfileTab() {
                             activeOpacity={0.8}
                             onPress={handleExport}
                         >
-                            <Download color={theme.primaryText} size={18} style={{ marginRight: 8 }} />
+                            <Download color={theme.primaryText} size={20} style={{ marginRight: 8 }} />
                             <Text style={[styles.exportBtnText, { color: theme.primaryText }]}>Export JSON / CSV</Text>
                         </TouchableOpacity>
 
@@ -508,7 +500,7 @@ export default function ProfileTab() {
                                 void handleImport();
                             }}
                         >
-                            <Upload color={theme.text} size={18} style={{ marginRight: 8 }} />
+                            <Upload color={theme.text} size={20} style={{ marginRight: 8 }} />
                             <Text style={[styles.exportBtnText, { color: theme.text }]}>Import from file</Text>
                         </TouchableOpacity>
                     </View>
@@ -516,9 +508,6 @@ export default function ProfileTab() {
 
                 <Card style={styles.sectionCard}>
                     <View style={styles.sectionHeader}>
-                        <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
-                            <RefreshCw color={theme.primaryText} size={20} />
-                        </View>
                         <View style={styles.sectionHeaderText}>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>App updates</Text>
                             <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Version {appVersion}. {updateStatusText}</Text>
@@ -541,7 +530,7 @@ export default function ProfileTab() {
                         {isCheckingForUpdate ? (
                             <ActivityIndicator color={theme.text} style={{ marginRight: 8 }} />
                         ) : (
-                            <RefreshCw color={theme.text} size={18} style={{ marginRight: 8 }} />
+                            <RefreshCw color={theme.text} size={20} style={{ marginRight: 8 }} />
                         )}
                         <Text style={[styles.exportBtnText, { color: theme.text }]}>
                             {isUpdatePending ? 'Restart to Update' : isCheckingForUpdate ? 'Checking…' : 'Check for Updates'}
@@ -549,7 +538,7 @@ export default function ProfileTab() {
                     </TouchableOpacity>
                 </Card>
 
-                <View style={{ height: 100 }} />
+                <View style={{ height: tabBarClearance }} />
             </ScrollView>
 
             <Modal
@@ -559,6 +548,7 @@ export default function ProfileTab() {
                 onRequestClose={() => setIsCurrencySheetOpen(false)}
             >
                 <View style={styles.sheetOverlay}>
+                    <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsCurrencySheetOpen(false)} accessible={false} />
                     <SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: theme.surface }]}>
                         <View style={styles.sheetHeader}>
                             <View style={styles.sectionHeaderText}>
@@ -585,8 +575,7 @@ export default function ProfileTab() {
                                         style={[
                                             styles.currencyRow,
                                             {
-                                                backgroundColor: isSelected ? theme.primaryLight : theme.surface,
-                                                borderColor: isSelected ? theme.primary : theme.border,
+                                                backgroundColor: isSelected ? theme.primaryLight : 'transparent',
                                             },
                                         ]}
                                         onPress={() => handleCurrencyChange(option.code, () => setIsCurrencySheetOpen(false))}
@@ -604,7 +593,7 @@ export default function ProfileTab() {
                                             <Text style={[styles.currencySymbol, { color: theme.text }]}>{option.symbol}</Text>
                                             {isSelected && (
                                                 <View style={[styles.selectedCircle, { backgroundColor: theme.primary }]}>
-                                                    <Check color="#fff" size={14} strokeWidth={3} />
+                                                    <Check color="#fff" size={14} />
                                                 </View>
                                             )}
                                         </View>
@@ -628,8 +617,7 @@ const styles = StyleSheet.create({
         paddingVertical: Sizing.md,
     },
     headerTitle: {
-        fontSize: 24,
-        fontWeight: '700',
+        ...Type.title,
     },
     scrollContent: {
         paddingHorizontal: Sizing.lg,
@@ -643,13 +631,6 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: Sizing.md,
-    },
-    iconCircle: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        justifyContent: 'center',
-        alignItems: 'center',
     },
     sectionTitle: {
         fontSize: 18,
@@ -666,7 +647,6 @@ const styles = StyleSheet.create({
         gap: Sizing.sm,
     },
     currencyRow: {
-        borderWidth: 1,
         borderRadius: Border.md,
         paddingVertical: Sizing.md,
         paddingHorizontal: Sizing.md,

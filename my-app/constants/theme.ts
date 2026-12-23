@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, type TextStyle } from 'react-native';
 
 const tintColorLight = '#1434A4';
 const tintColorDark = '#fff';
@@ -81,6 +81,17 @@ export const Border = {
   xl: 32,
   pill: 9999,
 };
+
+// Text styles. Pick one instead of a literal fontSize; 700 is kept for numbers and titles.
+export const Type = {
+  hero: { fontSize: 40, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.4 },
+  display: { fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.3 },
+  title: { fontSize: 24, fontWeight: '700' },
+  headline: { fontSize: 17, fontWeight: '600' },
+  body: { fontSize: 16 },
+  secondary: { fontSize: 14 },
+  caption: { fontSize: 12, fontWeight: '500' },
+} satisfies Record<string, TextStyle>;
 
 export const Shadows = {
   sm: {

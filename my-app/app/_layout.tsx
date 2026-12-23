@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -78,11 +78,13 @@ function RootLayoutNav() {
             animation: 'slide_from_bottom'
           }}
         />
+        {/* iOS gets a native half-height sheet. Android keeps the plain modal: its form sheets are
+            newer, and this screen opens add-category on top of itself. */}
         <Stack.Screen
           name="select-category"
-          options={{
-            presentation: 'modal',
-          }}
+          options={Platform.OS === 'ios'
+            ? { presentation: 'formSheet', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true }
+            : { presentation: 'modal' }}
         />
         <Stack.Screen
           name="add-category"

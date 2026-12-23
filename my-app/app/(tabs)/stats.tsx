@@ -3,9 +3,10 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PieChart } from 'lucide-react-native';
 
-import { Colors, Sizing, Border } from '../../constants/theme';
+import { Colors, Sizing, Border, Type } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { useTodayKey } from '../../hooks/use-today';
+import { useFloatingTabBar } from '../../hooks/use-floating-tab-bar';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { formatCurrencyValue } from '../../utils/currency';
@@ -17,6 +18,7 @@ const ALL_TRIPS = 'all';
 export default function StatsTab() {
     const colorScheme = useColorScheme() ?? 'light';
     const theme = Colors[colorScheme];
+    const { clearance: tabBarClearance } = useFloatingTabBar();
 
     const trips = useTripStore((state) => state.trips);
     const expenses = useTripStore((state) => state.expenses);
@@ -135,20 +137,12 @@ export default function StatsTab() {
                     </View>
                 ) : (
                     <>
-                        <View style={styles.summaryRow}>
-                            <Card style={styles.summaryCard}>
-                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total spent' : 'Spent'}</Text>
-                                <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.totalSpent)}</Text>
-                            </Card>
-                            <Card style={styles.summaryCard}>
-                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total budget' : 'Budget'}</Text>
-                                <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.totalBudget)}</Text>
-                            </Card>
-                        </View>
-
                         <Card style={styles.singleSummaryCard}>
-                            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Daily average</Text>
-                            <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.averageExpense)}</Text>
+                            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total spent' : 'Spent'}</Text>
+                            <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.totalSpent)}</Text>
+                            <Text style={[styles.summaryMeta, { color: theme.textMuted }]}>
+                                {isAllTrips ? 'Total budget' : 'Budget'} {formatCurrency(stats.totalBudget)} · {formatCurrency(stats.averageExpense)} a day
+                            </Text>
                         </Card>
 
                         <Card style={styles.breakdownCard}>
@@ -178,7 +172,7 @@ export default function StatsTab() {
                         </Card>
                     </>
                 )}
-                <View style={{ height: 100 }} />
+                <View style={{ height: tabBarClearance }} />
             </ScrollView>
         </SafeAreaView>
     );
@@ -193,8 +187,7 @@ const styles = StyleSheet.create({
         paddingVertical: Sizing.md,
     },
     headerTitle: {
-        fontSize: 24,
-        fontWeight: '700',
+        ...Type.title,
     },
     // A horizontal ScrollView grows by default; keep the chip row its own height.
     filterScrollContainer: {
@@ -235,25 +228,20 @@ const styles = StyleSheet.create({
         fontSize: 14,
         textAlign: 'center',
     },
-    summaryRow: {
-        flexDirection: 'row',
-        gap: Sizing.md,
-        marginBottom: Sizing.md,
-    },
-    summaryCard: {
-        flex: 1,
-    },
     singleSummaryCard: {
         marginBottom: Sizing.md,
     },
     summaryLabel: {
-        fontSize: 12,
-        marginBottom: 6,
+        ...Type.secondary,
+        marginBottom: Sizing.xs,
     },
     summaryValue: {
+        ...Type.display,
+        marginBottom: Sizing.xs,
+    },
+    summaryMeta: {
+        ...Type.secondary,
         fontVariant: ['tabular-nums'],
-        fontSize: 18,
-        fontWeight: '700',
     },
     breakdownCard: {
         gap: Sizing.md,

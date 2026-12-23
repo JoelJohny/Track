@@ -1,18 +1,18 @@
 import React from 'react';
 import { 
-  TouchableOpacity, 
   Text, 
   StyleSheet, 
   ActivityIndicator,
   ViewStyle,
   TextStyle,
-  TouchableOpacityProps,
+  PressableProps,
   StyleProp
 } from 'react-native';
-import { Colors, Sizing, Border } from '../constants/theme';
+import { Colors, Sizing, Border, Type } from '../constants/theme';
+import { PressableScale } from './PressableScale';
 import { useColorScheme } from '../hooks/use-color-scheme';
 
-interface ButtonProps extends TouchableOpacityProps {
+interface ButtonProps extends Omit<PressableProps, 'style' | 'children'> {
   title: string;
   variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
@@ -60,7 +60,7 @@ export const Button: React.FC<ButtonProps> = ({
         return '#FFFFFF';
       case 'outline':
       case 'ghost':
-        return theme.primary;
+        return theme.primaryText;
       default:
         return '#FFFFFF';
     }
@@ -82,8 +82,8 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   return (
-    <TouchableOpacity
-      activeOpacity={isDisabled ? 1 : 0.8}
+    <PressableScale
+      rippleColor={variant === 'outline' || variant === 'ghost' ? `${theme.primary}33` : 'rgba(255,255,255,0.25)'}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
@@ -127,7 +127,7 @@ export const Button: React.FC<ButtonProps> = ({
           {rightIcon && <React.Fragment>{rightIcon}</React.Fragment>}
         </>
       )}
-    </TouchableOpacity>
+    </PressableScale>
   );
 };
 
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Sizing.xl,
   },
   text: {
-    fontSize: 16,
+    ...Type.body,
     fontWeight: '600',
   },
 });

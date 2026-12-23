@@ -118,7 +118,7 @@ export function AttachmentManager({
                       />
                     ) : (
                       <View style={[styles.fileAttachmentPlaceholder, { backgroundColor: theme.primaryLight }]}>
-                        <FileIcon color={theme.primaryText} size={28} />
+                        <FileIcon color={theme.primaryText} size={24} />
                       </View>
                     )}
 

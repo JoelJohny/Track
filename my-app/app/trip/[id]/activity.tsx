@@ -86,7 +86,7 @@ export default function ActivityScreen() {
     }, [filteredExpenses]);
 
     // The whole row opens the expense; edit and delete live on the details screen.
-    const renderExpense = ({ item }: { item: Expense }) => {
+    const renderExpense = ({ item, index, section }: { item: Expense; index: number; section: { data: readonly Expense[] } }) => {
         const category = categoryMap.get(item.categoryId);
         const color = category?.color || theme.category.blue;
         const Icon = getCategoryIconByName(category?.icon);
@@ -106,10 +106,18 @@ export default function ActivityScreen() {
                 accessibilityLabel={`${item.title}, ${isRefund ? 'refund' : 'expense'} ${formattedAmount}`}
                 accessibilityHint="Opens the expense details"
             >
-                <Card padding="md" style={styles.activityCard}>
+                <View
+                    style={[
+                        styles.activityRow,
+                        { backgroundColor: theme.surface },
+                        index === 0 && styles.firstRow,
+                        index === section.data.length - 1 && styles.lastRow,
+                        index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.divider },
+                    ]}
+                >
                     <View style={[styles.iconBox, { backgroundColor: `${color}20` }]}>
                         <View style={styles.activityIconFrame}>
-                            <Icon color={color} size={24} strokeWidth={2.1} />
+                            <Icon color={color} size={24} />
                         </View>
                     </View>
                     <View style={styles.activityInfo}>
@@ -121,8 +129,8 @@ export default function ActivityScreen() {
                     <Text style={[styles.activityAmount, { color: isRefund ? theme.successText : theme.text }]}>
                         {isRefund ? `+${formattedAmount}` : `-${formattedAmount}`}
                     </Text>
-                    <ChevronRight size={18} color={theme.icon} />
-                </Card>
+                    <ChevronRight size={20} color={theme.icon} />
+                </View>
             </TouchableOpacity>
         );
     };
@@ -235,7 +243,7 @@ export default function ActivityScreen() {
                         <Text style={[styles.emptyText, { color: theme.textMuted, textAlign: 'center' }]}>Try another filter or search term.</Text>
                     </Card>
                 }
-                ListFooterComponent={<View style={{ height: 100 }} />}
+                ListFooterComponent={<View style={{ height: Sizing.lg }} />}
             />
         </SafeAreaView>
     );
@@ -308,10 +316,18 @@ const styles = StyleSheet.create({
         marginBottom: Sizing.sm,
         marginLeft: Sizing.xs,
     },
-    activityCard: {
+    activityRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: Sizing.sm,
+        padding: Sizing.md,
+    },
+    firstRow: {
+        borderTopLeftRadius: Border.md,
+        borderTopRightRadius: Border.md,
+    },
+    lastRow: {
+        borderBottomLeftRadius: Border.md,
+        borderBottomRightRadius: Border.md,
     },
     iconBox: {
         width: 48,
