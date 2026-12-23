@@ -192,7 +192,7 @@ export default function TripsDashboard() {
               {trips.length === 0 ? (
                 <>
                   <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips yet</Text>
-                  <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Tap the plus button below to create your first trip!</Text>
+                  <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Tap + to add one.</Text>
                 </>
               ) : (
                 <>
@@ -200,7 +200,7 @@ export default function TripsDashboard() {
                   <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
                     {otherTripCount > 0
                       ? `You have ${otherTripsSummary} trip${otherTripCount === 1 ? '' : 's'}.`
-                      : 'Tap the plus button below to plan a new trip.'}
+                      : 'Tap + to plan a new trip.'}
                   </Text>
                 </>
               )}
@@ -212,7 +212,7 @@ export default function TripsDashboard() {
         {otherTrips.length > 0 && (
           <>
             <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>{activeTab} Trips</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{activeTab} trips</Text>
             </View>
 
             {otherTrips.map(trip => (
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: Sizing.xl,
+    paddingHorizontal: Sizing.lg,
     paddingVertical: Sizing.md,
   },
   headerTitleContainer: {
@@ -366,6 +366,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   featuredSpent: {
+    fontVariant: ['tabular-nums'],
     color: '#ffffff',
     fontSize: 20,
     fontWeight: '700',

@@ -132,7 +132,7 @@ export default function ActivityScreen() {
             <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
                 <ArrowLeft color={theme.text} size={24} />
             </TouchableOpacity>
-            <Text style={[styles.headerTitle, { color: theme.text }]}>All Activity</Text>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>All activity</Text>
             {tripExists ? (
                 <TouchableOpacity
                     style={styles.backBtn}
@@ -140,7 +140,7 @@ export default function ActivityScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Add expense"
                 >
-                    <Plus color={theme.primary} size={24} />
+                    <Plus color={theme.primaryText} size={24} />
                 </TouchableOpacity>
             ) : (
                 <View style={{ width: 40 }} />
@@ -173,7 +173,7 @@ export default function ActivityScreen() {
                 <View style={[styles.searchBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                     <Search color={theme.icon} size={20} />
                     <TextInput
-                        placeholder="Search expenses..."
+                        placeholder="Search expenses…"
                         placeholderTextColor={theme.icon}
                         style={[styles.searchInput, { color: theme.text }]}
                         value={search}
@@ -189,7 +189,7 @@ export default function ActivityScreen() {
                 renderItem={renderExpense}
                 renderSectionHeader={({ section }) => (
                     <Text style={[styles.dateHeader, { color: theme.textMuted, backgroundColor: theme.background }]}>
-                        {section.title.toUpperCase()}
+                        {section.title}
                     </Text>
                 )}
                 renderSectionFooter={() => <View style={styles.groupSpacer} />}
@@ -303,9 +303,8 @@ const styles = StyleSheet.create({
         height: Sizing.lg,
     },
     dateHeader: {
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: '600',
-        letterSpacing: 1,
         marginBottom: Sizing.sm,
         marginLeft: Sizing.xs,
     },
@@ -340,6 +339,7 @@ const styles = StyleSheet.create({
         fontSize: 13,
     },
     activityAmount: {
+        fontVariant: ['tabular-nums'],
         fontSize: 16,
         fontWeight: '700',
         textAlign: 'right',

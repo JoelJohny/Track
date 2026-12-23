@@ -67,7 +67,7 @@ export function SplitExpenseManager({
     <View style={[styles.groupCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       <View style={styles.groupHeaderRow}>
         <View style={styles.groupHeaderTitleRow}>
-          <Users size={16} color={theme.primary} />
+          <Users size={16} color={theme.primaryText} />
           <Text style={[styles.groupHeaderTitle, { color: theme.text }]}>Split this expense</Text>
         </View>
         <Switch
@@ -123,7 +123,7 @@ export function SplitExpenseManager({
       <View style={styles.groupSplitHeaderRow}>
         <Text style={[styles.groupFieldLabel, { color: theme.textMuted }]}>Split between</Text>
         <TouchableOpacity onPress={onSelectAllSplitMembers} disabled={disabled}>
-          <Text style={[styles.selectAllText, { color: theme.primary }]}>Select all</Text>
+          <Text style={[styles.selectAllText, { color: theme.primaryText }]}>Select all</Text>
         </TouchableOpacity>
       </View>
 
@@ -181,7 +181,7 @@ export function SplitExpenseManager({
           <View style={styles.customSplitHeaderRow}>
             <Text style={[styles.customSplitTitle, { color: theme.text }]}>Custom amount per member</Text>
             <TouchableOpacity onPress={onAutoFillCustomSplit} disabled={disabled}>
-              <Text style={[styles.selectAllText, { color: theme.primary }]}>Auto-fill equal</Text>
+              <Text style={[styles.selectAllText, { color: theme.primaryText }]}>Auto-fill equal</Text>
             </TouchableOpacity>
           </View>
 

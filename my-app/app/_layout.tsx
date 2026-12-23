@@ -37,7 +37,7 @@ function RootLayoutNav() {
   useEffect(() => {
     if (hydrationStatus === 'failed') {
       Alert.alert(
-        'Could not load your trips',
+        "Couldn't load your trips",
         'Your saved data could not be read. To protect it, nothing you change will be saved until the app is restarted.'
       );
       return;

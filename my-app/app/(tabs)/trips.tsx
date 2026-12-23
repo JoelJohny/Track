@@ -41,7 +41,7 @@ export default function TripsTab() {
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
             <View style={styles.header}>
-                <Text style={[styles.headerTitle, { color: theme.text }]}>All Trips</Text>
+                <Text style={[styles.headerTitle, { color: theme.text }]}>Trips</Text>
             </View>
 
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -49,7 +49,7 @@ export default function TripsTab() {
                     <View style={styles.emptyState}>
                         <FileText size={48} color={theme.icon} style={{ opacity: 0.5, marginBottom: Sizing.md }} />
                         <Text style={[styles.emptyStateTitle, { color: theme.text }]}>No trips yet</Text>
-                        <Text style={[styles.emptyStateText, { color: theme.textMuted }]}>Your planned and past trips will appear here.</Text>
+                        <Text style={[styles.emptyStateText, { color: theme.textMuted }]}>Trips you add show up here.</Text>
                     </View>
                 ) : (
                     sortedTrips.map((trip) => {
@@ -86,9 +86,9 @@ export default function TripsTab() {
                                             <Text style={[styles.statValue, { color: theme.text }]}>{formatCurrency(spent)}</Text>
                                         </View>
                                         <View>
-                                            <Text style={[styles.statLabel, { color: theme.textMuted }]}>Remaining</Text>
+                                            <Text style={[styles.statLabel, { color: theme.textMuted }]}>{remaining < 0 ? 'Over budget' : 'Left'}</Text>
                                             <Text style={[styles.statValue, { color: remaining < 0 ? theme.dangerText : theme.successText }]}>
-                                                {formatCurrency(remaining)}
+                                                {formatCurrency(Math.abs(remaining))}
                                             </Text>
                                         </View>
                                     </View>
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     header: {
-        paddingHorizontal: Sizing.xl,
+        paddingHorizontal: Sizing.lg,
         paddingVertical: Sizing.md,
     },
     headerTitle: {
@@ -162,6 +162,7 @@ const styles = StyleSheet.create({
         marginBottom: 2,
     },
     statValue: {
+        fontVariant: ['tabular-nums'],
         fontSize: 14,
         fontWeight: '700',
     },

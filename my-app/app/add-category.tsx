@@ -54,7 +54,7 @@ export default function AddCategoryScreen() {
     }
 
     if (!normalizedName) {
-      Alert.alert('Category name required', 'Please enter a category name before saving.');
+      Alert.alert('Category name required', 'Enter a category name before saving.');
       return;
     }
 
@@ -92,7 +92,7 @@ export default function AddCategoryScreen() {
         >
           <X color={theme.text} size={24} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Add Category</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>Add category</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -107,13 +107,13 @@ export default function AddCategoryScreen() {
               </View>
             </View>
             <Text style={[styles.previewName, { color: theme.text }]}>
-              {name.trim() || 'Category Name'}
+              {name.trim() || 'Category name'}
             </Text>
           </View>
 
           {/* Name Input */}
           <View style={styles.section}>
-            <Text style={[styles.label, { color: theme.text }]}>Category Name</Text>
+            <Text style={[styles.label, { color: theme.text }]}>Category name</Text>
             <View style={[styles.inputBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <TextInput
                 placeholder="e.g. Shopping, Health, Travel"
@@ -130,7 +130,7 @@ export default function AddCategoryScreen() {
           {/* Icon Selection */}
           <View style={[styles.section, styles.iconSection]}>
             <View style={styles.sectionHeader}>
-              <Text style={[styles.label, { color: theme.text }]}>Select Icon</Text>
+              <Text style={[styles.label, { color: theme.text }]}>Select icon</Text>
             </View>
 
             <View style={[styles.iconSearchBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -180,7 +180,7 @@ export default function AddCategoryScreen() {
 
           {/* Color Selection */}
           <View style={styles.section}>
-            <Text style={[styles.label, { color: theme.text }]}>Category Color</Text>
+            <Text style={[styles.label, { color: theme.text }]}>Category color</Text>
             <View style={styles.colorRow}>
               {COLOR_SWATCHES.map((color) => {
                 const isSelected = selectedColor === color;
@@ -205,7 +205,7 @@ export default function AddCategoryScreen() {
         <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
           {/* No Cancel button: the ✕ in the header already closes this screen. */}
           <Button
-            title="Save Category"
+            title="Save category"
             style={styles.footerBtn}
             disabled={!canSubmit}
             loading={isSubmitting}

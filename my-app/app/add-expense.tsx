@@ -546,7 +546,7 @@ export default function AddExpenseScreen() {
     if (failedCount > 0) {
       Alert.alert(
         'Some files were not attached',
-        `${failedCount} file${failedCount === 1 ? '' : 's'} could not be saved to the app. Please try again.`
+        `${failedCount} file${failedCount === 1 ? '' : 's'} could not be saved to the app. Try again.`
       );
     }
   };
@@ -584,7 +584,7 @@ export default function AddExpenseScreen() {
         }))
       );
     } catch {
-      Alert.alert('Unable to attach image', 'Please try selecting the image again.');
+      Alert.alert("Couldn't attach image", 'Try choosing it again.');
     } finally {
       setIsAddingAttachment(false);
     }
@@ -617,7 +617,7 @@ export default function AddExpenseScreen() {
         }))
       );
     } catch {
-      Alert.alert('Unable to attach file', 'Please try selecting the file again.');
+      Alert.alert("Couldn't attach file", 'Try choosing it again.');
     } finally {
       setIsAddingAttachment(false);
     }
@@ -655,7 +655,7 @@ export default function AddExpenseScreen() {
 
     const opened = await openAttachmentUri(uri, attachment.mimeType);
     if (!opened) {
-      Alert.alert('Unable to open file', 'No app on this device can open this file type.');
+      Alert.alert("Can't open this file", 'No app on this device can open this file type.');
     }
   };
 
@@ -675,7 +675,7 @@ export default function AddExpenseScreen() {
     const hasValidExchangeRate = Number.isFinite(exchangeRateValue) && exchangeRateValue > 0;
 
     if (!isMultiCurrency && absoluteAmount <= 0) {
-      Alert.alert('Invalid amount', 'Please enter an amount greater than 0.');
+      Alert.alert('Amount required', 'Enter an amount above 0.');
       return;
     }
 
@@ -686,7 +686,7 @@ export default function AddExpenseScreen() {
       }
 
       if (!hasValidLocalAmount) {
-        Alert.alert('Local amount required', 'Enter a local amount greater than 0.');
+        Alert.alert('Local amount required', 'Enter a local amount above 0.');
         return;
       }
 
@@ -702,13 +702,13 @@ export default function AddExpenseScreen() {
     }
 
     if (!selectedCategory) {
-      Alert.alert('Category required', 'Please select a category before saving.');
+      Alert.alert('Category required', 'Pick a category before saving.');
       return;
     }
 
     const dateKey = toDateKey(date);
     if (!dateKey) {
-      Alert.alert('Invalid date', 'Please pick a valid date for this entry.');
+      Alert.alert('Date required', 'Pick a date for this entry.');
       return;
     }
 
@@ -739,16 +739,16 @@ export default function AddExpenseScreen() {
         // Reuses the values behind the on-screen hint, so "matches" there always
         // means the save goes through.
         if (!hasEveryCustomSplitAmount) {
-          Alert.alert('Invalid split amount', 'Every selected member needs a split amount greater than 0.');
+          Alert.alert('Split amount required', 'Every selected member needs an amount above 0.');
           return;
         }
 
         if (customSplitDeltaMinorUnits !== 0) {
           const difference = customSplitDeltaMinorUnits / 100;
-          const direction = difference > 0 ? 'add' : 'reduce';
+          const direction = difference > 0 ? 'Add' : 'Remove';
           Alert.alert(
-            'Split total mismatch',
-            `Your custom split must match the expense total. Please ${direction} ${currencySymbol}${Math.abs(difference).toFixed(2)}.`
+            "Split doesn't add up",
+            `The custom amounts must add up to the expense total. ${direction} ${currencySymbol}${Math.abs(difference).toFixed(2)}.`
           );
           return;
         }
@@ -789,7 +789,7 @@ export default function AddExpenseScreen() {
     }
 
     if (!isEditing && !selectedTripId) {
-      Alert.alert('Trip not found', 'Unable to save this expense without a trip.');
+      Alert.alert('Trip not found', "This trip no longer exists, so the expense can't be saved.");
       return;
     }
 
@@ -803,7 +803,7 @@ export default function AddExpenseScreen() {
     if (!saved) {
       isSavingRef.current = false;
       setIsSubmitting(false);
-      Alert.alert('Expense not saved', 'Please check the amount, date and category, then try again.');
+      Alert.alert('Expense not saved', 'Check the amount, date and category, then try again.');
       return;
     }
 
@@ -852,7 +852,7 @@ export default function AddExpenseScreen() {
           <X color={theme.text} size={24} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.text }]}>
-          {isEditing ? 'Edit Expense' : 'Add Expense'}
+          {isEditing ? 'Edit expense' : 'Add expense'}
         </Text>
         <View style={{ width: 40 }} />
       </View>
@@ -888,7 +888,7 @@ export default function AddExpenseScreen() {
                   {entryType === 'refund' ? '+' : '-'}
                 </Text>
               </View>
-              <Text style={[styles.currency, { color: theme.text }]}>{currencySymbol}</Text>
+              <Text style={[styles.currency, { color: theme.textMuted }]}>{currencySymbol}</Text>
               <TextInput
                 value={amount}
                 onChangeText={handleAmountChange}
@@ -906,8 +906,8 @@ export default function AddExpenseScreen() {
 
             <Text style={[styles.amountHint, { color: theme.textMuted }]}>
               {entryType === 'refund'
-                ? 'Refund adds money back and is saved as a negative expense.'
-                : 'Expense reduces your trip budget.'}
+                ? 'Money back. Lowers the trip total.'
+                : 'Counts toward the trip total.'}
             </Text>
 
             <CurrencyConverter
@@ -965,7 +965,7 @@ export default function AddExpenseScreen() {
             disabled={isSubmitting || isAddingAttachment}
           >
             <AlignLeft color={theme.primaryText} size={20} />
-            <Text style={[styles.browseBtnText, { color: theme.primaryText }]}>Browse All Categories</Text>
+            <Text style={[styles.browseBtnText, { color: theme.primaryText }]}>All categories</Text>
           </TouchableOpacity>
 
           {/* Only for a category picked from Browse All; one of the four above is already highlighted. */}
@@ -1006,7 +1006,7 @@ export default function AddExpenseScreen() {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Text style={[styles.label, { color: theme.text }]}>Date</Text>
                 <TouchableOpacity onPress={() => setDate(todayKey())} accessibilityRole="button" accessibilityLabel="Set date to today">
-                  <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600', marginBottom: 6 }}>Today</Text>
+                  <Text style={{ color: theme.primaryText, fontSize: 13, fontWeight: '600', marginBottom: 6 }}>Today</Text>
                 </TouchableOpacity>
               </View>
               <TouchableOpacity
@@ -1026,7 +1026,7 @@ export default function AddExpenseScreen() {
 
             <Input
               label="Note"
-              placeholder="Add a description..."
+              placeholder="Add a description…"
               value={note}
               onChangeText={setNote}
               leftIcon={<AlignLeft color={theme.icon} size={20} />}
@@ -1062,7 +1062,7 @@ export default function AddExpenseScreen() {
                     accessibilityRole="button"
                     accessibilityState={{ expanded: isSplitOpen }}
                   >
-                    <Users color={theme.primary} size={20} />
+                    <Users color={theme.primaryText} size={20} />
                     <View style={styles.extraRowText}>
                       <Text style={[styles.extraRowTitle, { color: theme.text }]}>Group split</Text>
                       <Text
@@ -1104,7 +1104,7 @@ export default function AddExpenseScreen() {
 
         <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
           <Button
-            title={isEditing ? 'Update Expense' : 'Save Expense'}
+            title={isEditing ? 'Update expense' : 'Save expense'}
             size="lg"
             disabled={!canSubmit}
             loading={isSubmitting}
@@ -1117,7 +1117,7 @@ export default function AddExpenseScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
             <View style={styles.calendarHeader}>
-              <Text style={[styles.calendarTitle, { color: theme.text }]}>Select Expense Date</Text>
+              <Text style={[styles.calendarTitle, { color: theme.text }]}>Select expense date</Text>
               <TouchableOpacity
                 style={[styles.doneButton, { backgroundColor: theme.primaryLight }]}
                 onPress={() => setIsCalendarOpen(false)}
@@ -1147,10 +1147,10 @@ export default function AddExpenseScreen() {
                 textSectionTitleColor: theme.textMuted,
                 selectedDayBackgroundColor: theme.primary,
                 selectedDayTextColor: '#ffffff',
-                todayTextColor: theme.primary,
+                todayTextColor: theme.primaryText,
                 dayTextColor: theme.text,
                 textDisabledColor: theme.icon,
-                arrowColor: theme.primary,
+                arrowColor: theme.primaryText,
                 monthTextColor: theme.text,
               }}
             />
@@ -1180,7 +1180,7 @@ export default function AddExpenseScreen() {
                 style={styles.pdfViewerContent}
                 onError={(error) => {
                   console.log(error);
-                  Alert.alert('Error', 'Failed to load PDF');
+                  Alert.alert("Can't open this PDF", 'Try attaching it again.');
                   setSelectedFileUri(null);
                 }}
               />
@@ -1269,7 +1269,7 @@ const styles = StyleSheet.create({
   amountInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 56,
+    height: 64,
     borderWidth: 1.5,
     borderRadius: Border.md,
     paddingLeft: Sizing.sm,
@@ -1289,14 +1289,17 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   currency: {
-    fontSize: 20,
+    fontSize: 28,
     fontWeight: '700',
     marginRight: 6,
   },
   amountInput: {
     flex: 1,
-    fontSize: 22,
+    fontSize: 34,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.3,
+    paddingVertical: 0,
     height: '100%',
   },
   currencySelect: {

@@ -68,7 +68,7 @@ export const Card: React.FC<CardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: Border.lg,
+    borderRadius: Border.md,
     overflow: 'hidden', // Ensures inner contents don't bleed out of borders
   },
 });

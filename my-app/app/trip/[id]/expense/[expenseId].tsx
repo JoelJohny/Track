@@ -111,7 +111,7 @@ export default function ExpenseDetailsScreen() {
                     <Text style={[styles.emptyTitle, { color: theme.text }]}>Expense not found</Text>
                     <Text style={[styles.emptyText, { color: theme.textMuted }]}>This expense may have been deleted.</Text>
                     <TouchableOpacity style={[styles.primaryAction, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
-                        <Text style={styles.primaryActionText}>Go Back</Text>
+                        <Text style={styles.primaryActionText}>Go back</Text>
                     </TouchableOpacity>
                 </View>
             </SafeAreaView>
@@ -131,7 +131,7 @@ export default function ExpenseDetailsScreen() {
             const memberName = tripMemberById.get(share.memberId) || 'Member';
             return `${memberName}: ${formatCurrencyValue(share.amount, currency)}`;
         })
-        .join(' • ');
+        .join(' · ');
 
     const handleOpenAttachment = async (attachment: ExpenseAttachment) => {
         const uri = resolveStoredFileUri(attachment.uri);
@@ -149,14 +149,14 @@ export default function ExpenseDetailsScreen() {
 
         const opened = await openAttachmentUri(uri, attachment.mimeType);
         if (!opened) {
-            Alert.alert('Unable to open file', 'No app on this device can open this file type.');
+            Alert.alert("Can't open this file", 'No app on this device can open this file type.');
         }
     };
 
     const handleDeleteExpense = () => {
         Alert.alert(
-            'Delete expense?',
-            `Remove "${expense.title}" from this trip?`,
+            `Delete "${expense.title}"?`,
+            `This ${formatCurrencyValue(Math.abs(expense.amount), currency)} ${expense.amount < 0 ? 'refund' : 'expense'} will be removed from the trip. You can't undo this.`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -182,7 +182,7 @@ export default function ExpenseDetailsScreen() {
                 <TouchableOpacity style={styles.iconButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
                     <ArrowLeft color={theme.text} size={22} />
                 </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: theme.text }]}>Expense Details</Text>
+                <Text style={[styles.headerTitle, { color: theme.text }]}>Expense details</Text>
                 <TouchableOpacity
                     style={[styles.iconButton, { backgroundColor: theme.primaryLight }]}
                     onPress={() =>
@@ -287,7 +287,7 @@ export default function ExpenseDetailsScreen() {
 
                                 const meta = [getAttachmentLabel(attachment), formatAttachmentSize(attachment.size)]
                                     .filter(Boolean)
-                                    .join(' • ');
+                                    .join(' · ');
 
                                 return (
                                     <View key={attachment.id} style={[styles.attachmentRow, { borderColor: theme.border }]}>
@@ -357,7 +357,7 @@ export default function ExpenseDetailsScreen() {
                                 style={styles.pdfViewerContent}
                                 onError={(error) => {
                                     console.log(error);
-                                    Alert.alert('Error', 'Failed to load PDF');
+                                    Alert.alert("Can't open this PDF", 'Try attaching it again.');
                                     setSelectedFileUri(null);
                                 }}
                             />
@@ -424,6 +424,8 @@ const styles = StyleSheet.create({
         fontWeight: '500',
     },
     amount: {
+        fontVariant: ['tabular-nums'],
+        letterSpacing: -0.3,
         fontSize: 34,
         fontWeight: '700',
     },

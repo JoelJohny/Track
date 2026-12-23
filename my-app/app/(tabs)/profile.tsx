@@ -27,7 +27,7 @@ import {
 import { collectStoredFileUris, countMissingLocalFiles } from '../../utils/files';
 import type { DataImportMode, DataImportResult, DataImportSummary } from '../../store/types';
 
-const EXPORT_FILE_PREFIX = 'travel_tracker_export';
+const EXPORT_FILE_PREFIX = 'triptrack_export';
 const SAFETY_BACKUP_PREFIX = 'before-replace_';
 const SAFETY_BACKUPS_TO_KEEP = 5;
 
@@ -157,7 +157,7 @@ export default function ProfileTab() {
                 break;
             case 'failed':
             default:
-                Alert.alert('Could not check for updates', 'Check your internet connection and try again.');
+                Alert.alert("Couldn't check for updates", 'Check your internet connection and try again.');
                 break;
         }
     };
@@ -240,14 +240,14 @@ export default function ProfileTab() {
             if (canShare) {
                 await Sharing.shareAsync(fileUri, {
                     mimeType: getTransferMimeType(format),
-                    dialogTitle: `Export Travel Tracker Data (${format.toUpperCase()})`,
+                    dialogTitle: `Export TripTrack data (${format.toUpperCase()})`,
                 });
             } else {
-                Alert.alert('Export Complete', 'File created, but sharing is not available on this device.');
+                Alert.alert('Export complete', 'File created, but sharing is not available on this device.');
             }
         } catch (error) {
             console.error(error);
-            Alert.alert('Export Failed', 'An error occurred while exporting data.');
+            Alert.alert('Export failed', "The export file couldn't be created. Try again.");
         }
     };
 
@@ -301,13 +301,13 @@ export default function ProfileTab() {
                 parsedFile = parseTransferPayloadFromFile(fileName, fileContent);
             } catch (error) {
                 const reason = error instanceof Error ? error.message : 'The file could not be read.';
-                Alert.alert('Import Failed', `${reason} Choose a TripTrack JSON or CSV export.`);
+                Alert.alert('Import failed', `${reason} Choose a TripTrack JSON or CSV export.`);
                 return;
             }
 
             const preview = previewImportPayload(parsedFile.payload);
             if (preview.error !== undefined) {
-                Alert.alert('Import Failed', `${preview.error} Choose a TripTrack JSON or CSV export.`);
+                Alert.alert('Import failed', `${preview.error} Choose a TripTrack JSON or CSV export.`);
                 return;
             }
 
@@ -344,14 +344,14 @@ export default function ProfileTab() {
                     backupUri = await saveSafetyBackup(serializeTransferPayloadToJson(buildDataTransferPayload()));
                 } catch (error) {
                     console.error(error);
-                    Alert.alert('Import Cancelled', 'Your current data could not be backed up, so nothing was replaced.');
+                    Alert.alert('Import cancelled', 'Your current data could not be backed up, so nothing was replaced.');
                     return;
                 }
             }
 
             const result = importDataTransferPayload(parsedFile.payload, importMode);
             if (!result) {
-                Alert.alert('Import Failed', 'The selected file does not contain importable trip data.');
+                Alert.alert('Import failed', 'The selected file does not contain importable trip data.');
                 return;
             }
 
@@ -363,7 +363,7 @@ export default function ProfileTab() {
                 + result.importedSettlements;
 
             if (result.mode === 'merge' && totalImported === 0) {
-                Alert.alert('Import Complete', 'Everything in this file is already in the app. Nothing was added.');
+                Alert.alert('Import complete', 'Everything in this file is already in the app. Nothing was added.');
                 return;
             }
 
@@ -379,7 +379,7 @@ export default function ProfileTab() {
 
             if (backupUri) {
                 const savedBackupUri = backupUri;
-                Alert.alert('Import Complete', `${message}\n\nYour previous data was saved as a backup.`, [
+                Alert.alert('Import complete', `${message}\n\nYour previous data was saved as a backup.`, [
                     { text: 'OK' },
                     {
                         text: 'Share previous data',
@@ -391,10 +391,10 @@ export default function ProfileTab() {
                 return;
             }
 
-            Alert.alert('Import Complete', message);
+            Alert.alert('Import complete', message);
         } catch (error) {
             console.error(error);
-            Alert.alert('Import Failed', 'Could not read or parse this file. Use a TripTrack JSON or CSV export.');
+            Alert.alert('Import failed', 'Could not read or parse this file. Use a TripTrack JSON or CSV export.');
         }
     };
 
@@ -412,7 +412,7 @@ export default function ProfileTab() {
                         </View>
                         <View>
                             <Text style={[styles.sectionTitle, { color: theme.text }]}>Theme</Text>
-                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Persisted app appearance preference.</Text>
+                            <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Match your phone, or stay light or dark.</Text>
                         </View>
                     </View>
 
@@ -486,7 +486,7 @@ export default function ProfileTab() {
                             <Download color={theme.primaryText} size={20} />
                         </View>
                         <View>
-                            <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Backup & Restore</Text>
+                            <Text style={[styles.sectionTitle, { color: theme.text }]}>Data backup & restore</Text>
                             <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>JSON is a full backup; CSV is for spreadsheets.</Text>
                         </View>
                     </View>
@@ -509,7 +509,7 @@ export default function ProfileTab() {
                             }}
                         >
                             <Upload color={theme.text} size={18} style={{ marginRight: 8 }} />
-                            <Text style={[styles.exportBtnText, { color: theme.text }]}>Import From File</Text>
+                            <Text style={[styles.exportBtnText, { color: theme.text }]}>Import from file</Text>
                         </TouchableOpacity>
                     </View>
                 </Card>
@@ -520,7 +520,7 @@ export default function ProfileTab() {
                             <RefreshCw color={theme.primaryText} size={20} />
                         </View>
                         <View style={styles.sectionHeaderText}>
-                            <Text style={[styles.sectionTitle, { color: theme.text }]}>App Updates</Text>
+                            <Text style={[styles.sectionTitle, { color: theme.text }]}>App updates</Text>
                             <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>Version {appVersion}. {updateStatusText}</Text>
                             {updateDetailText && (
                                 <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>{updateDetailText}</Text>
@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     header: {
-        paddingHorizontal: Sizing.xl,
+        paddingHorizontal: Sizing.lg,
         paddingVertical: Sizing.md,
     },
     headerTitle: {

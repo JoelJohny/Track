@@ -68,7 +68,7 @@ export function AttachmentManager({
           disabled={disabled || isAddingAttachment}
         >
           <FileImage color={theme.textMuted} size={20} />
-          <Text style={[styles.attachBtnText, { color: theme.text }]}>Add Photos</Text>
+          <Text style={[styles.attachBtnText, { color: theme.text }]}>Add photos</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -77,7 +77,7 @@ export function AttachmentManager({
           disabled={disabled || isAddingAttachment}
         >
           <Paperclip color={theme.textMuted} size={20} />
-          <Text style={[styles.attachBtnText, { color: theme.text }]}>Attach File</Text>
+          <Text style={[styles.attachBtnText, { color: theme.text }]}>Attach file</Text>
         </TouchableOpacity>
       </View>
 

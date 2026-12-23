@@ -71,7 +71,7 @@ export default function TripDashboard() {
       <SafeAreaView style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
         <Text style={{ color: theme.text }}>Trip not found</Text>
         <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 20 }}>
-          <Text style={{ color: theme.primary }}>Go Back</Text>
+          <Text style={{ color: theme.primaryText }}>Go back</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -83,12 +83,14 @@ export default function TripDashboard() {
 
   const handleDeleteTrip = () => {
     Alert.alert(
-      'Delete trip?',
-      'This will remove the trip and all its expenses permanently.',
+      `Delete "${trip.title}"?`,
+      tripExpenses.length > 0
+        ? `This also deletes its ${tripExpenses.length} expense${tripExpenses.length === 1 ? '' : 's'}. You can't undo this.`
+        : "You can't undo this.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete',
+          text: 'Delete trip',
           style: 'destructive',
           onPress: () => {
             deleteTrip(trip.id);
@@ -120,7 +122,7 @@ export default function TripDashboard() {
 
     const createdMember = addTripMember(trip.id, newMemberName);
     if (!createdMember) {
-      Alert.alert('Unable to add member', 'Enter a unique name to add a group member.');
+      Alert.alert("Couldn't add member", "Enter a name that isn't already in the group.");
       return;
     }
 
@@ -175,7 +177,7 @@ export default function TripDashboard() {
             });
 
             if (!createdSettlement) {
-              Alert.alert('Unable to settle', 'Please review member setup and try again.');
+              Alert.alert("Couldn't record settlement", 'Check the trip members and try again.');
             }
           },
         },
@@ -244,12 +246,12 @@ export default function TripDashboard() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollViewContent}>
         {/* Main Hero Summary */}
         <View style={styles.heroSection}>
-          <Text style={styles.heroLabel}>TOTAL SPENT ({currency})</Text>
+          <Text style={styles.heroLabel}>Total spent</Text>
           <Text style={styles.heroAmount}>{formatCurrency(totalSpent)}</Text>
           <View style={styles.badgeRow}>
             {elapsedDays > 0 && (
               <View style={[styles.badge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-                <Text style={styles.badgeText}>{formatCurrency(dailyAverage)}/Day</Text>
+                <Text style={styles.badgeText}>{formatCurrency(dailyAverage)} a day</Text>
               </View>
             )}
             {trip.budget > 0 && (
@@ -267,15 +269,15 @@ export default function TripDashboard() {
         <View style={[styles.scrollContent, { backgroundColor: theme.background }]}>
           <Card style={styles.analyticsCard}>
             <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>Analytics</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>By category</Text>
             </View>
 
             <View style={styles.chartContainer}>
               {analyticsData.length === 0 ? (
                 <View style={styles.analyticsEmptyState}>
-                  <Text style={[styles.analyticsEmptyTitle, { color: theme.text }]}>No data yet</Text>
+                  <Text style={[styles.analyticsEmptyTitle, { color: theme.text }]}>No expenses yet</Text>
                   <Text style={[styles.analyticsEmptyText, { color: theme.textMuted }]}>
-                    Add an expense to see category insights and spending trends.
+                    Spending by category shows up after your first expense.
                   </Text>
                 </View>
               ) : (
@@ -305,16 +307,16 @@ export default function TripDashboard() {
           </Card>
 
           <View style={styles.recentHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Recent Activity</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Recent activity</Text>
             <TouchableOpacity onPress={() => router.push(`/trip/${tripId}/activity`)}>
-              <Text style={[styles.seeAllText, { color: theme.primary }]}>View All</Text>
+              <Text style={[styles.seeAllText, { color: theme.primaryText }]}>View all</Text>
             </TouchableOpacity>
           </View>
 
           {recentExpenses.length === 0 ? (
             <Card padding="lg" style={styles.emptyActivityCard}>
-              <Text style={[styles.emptyActivityTitle, { color: theme.text }]}>No recent activity</Text>
-              <Text style={[styles.emptyActivityText, { color: theme.textMuted }]}>Add your first expense using the + button.</Text>
+              <Text style={[styles.emptyActivityTitle, { color: theme.text }]}>Nothing spent on {trip.title} yet</Text>
+              <Text style={[styles.emptyActivityText, { color: theme.textMuted }]}>Tap + to add an expense.</Text>
             </Card>
           ) : (
             recentExpenses.map((item) => {
@@ -370,8 +372,8 @@ export default function TripDashboard() {
           <Card style={styles.settlementCard}>
             <View style={styles.sectionHeader}>
               <View style={styles.groupTitleRow}>
-                <Users size={18} color={theme.primary} />
-                <Text style={[styles.sectionTitle, { color: theme.text }]}>Group Settlement</Text>
+                <Users size={18} color={theme.primaryText} />
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>Group settlement</Text>
               </View>
               <TouchableOpacity
                 style={[styles.groupManageButton, { backgroundColor: theme.primaryLight }]}
@@ -447,7 +449,7 @@ export default function TripDashboard() {
                 )}
 
                 <View style={styles.suggestionSection}>
-                  <Text style={[styles.suggestionTitle, { color: theme.text }]}>Settle Suggestions</Text>
+                  <Text style={[styles.suggestionTitle, { color: theme.text }]}>Settle suggestions</Text>
                   {settlementSummary.suggestions.length === 0 ? (
                     <Text style={[styles.suggestionEmptyText, { color: theme.textMuted }]}>Everyone is settled up.</Text>
                   ) : (
@@ -487,7 +489,7 @@ export default function TripDashboard() {
         <View style={styles.groupModalOverlay}>
           <SafeAreaView style={[styles.groupModalCard, { backgroundColor: theme.surface }]}>
             <View style={styles.groupModalHeader}>
-              <Text style={[styles.groupModalTitle, { color: theme.text }]}>Trip Members</Text>
+              <Text style={[styles.groupModalTitle, { color: theme.text }]}>Trip members</Text>
               <TouchableOpacity
                 style={[styles.groupModalCloseButton, { backgroundColor: theme.primaryLight }]}
                 onPress={() => setIsGroupModalOpen(false)}
@@ -582,12 +584,13 @@ const styles = StyleSheet.create({
   },
   heroLabel: {
     color: 'rgba(255,255,255,0.8)',
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
-    letterSpacing: 1,
     marginBottom: Sizing.sm,
   },
   heroAmount: {
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.4,
     color: '#fff',
     fontSize: 40,
     fontWeight: '700',
@@ -848,9 +851,9 @@ const styles = StyleSheet.create({
   barLabel: {
     fontSize: 12,
     fontWeight: '500',
-    textTransform: 'uppercase',
   },
   barAmount: {
+    fontVariant: ['tabular-nums'],
     fontSize: 14,
     fontWeight: '600',
   },
@@ -923,6 +926,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   activityAmount: {
+    fontVariant: ['tabular-nums'],
     fontSize: 16,
     fontWeight: '700',
   },

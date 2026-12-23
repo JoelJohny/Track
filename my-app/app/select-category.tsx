@@ -74,7 +74,7 @@ export default function SelectCategoryScreen() {
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close">
           <X color={theme.text} size={24} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Select Category</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>Select category</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -83,7 +83,7 @@ export default function SelectCategoryScreen() {
         <View style={[styles.searchBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <Search color={theme.icon} size={20} />
           <TextInput
-            placeholder="Search categories..."
+            placeholder="Search categories…"
             placeholderTextColor={theme.icon}
             style={[styles.searchInput, { color: theme.text }]}
             value={search}
@@ -97,7 +97,7 @@ export default function SelectCategoryScreen() {
         <View style={styles.section}>
           <View style={[styles.groupHeader, { backgroundColor: theme.border + '50' }]}>
             <Text style={[styles.groupTitle, { color: theme.textMuted }]}>
-              {search ? 'SEARCH RESULTS' : 'ALL CATEGORIES'}
+              {search ? 'Search results' : 'All categories'}
             </Text>
           </View>
           {filteredCategories.length === 0 ? (
@@ -174,9 +174,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   groupTitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    letterSpacing: 1,
   },
   listItem: {
     flexDirection: 'row',

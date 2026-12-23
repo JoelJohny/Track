@@ -91,7 +91,7 @@ export default function StatsTab() {
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
             <View style={styles.header}>
-                <Text style={[styles.headerTitle, { color: theme.text }]}>Statistics</Text>
+                <Text style={[styles.headerTitle, { color: theme.text }]}>Stats</Text>
             </View>
 
             {expenses.length > 0 && (
@@ -130,29 +130,29 @@ export default function StatsTab() {
                 {expenses.length === 0 ? (
                     <View style={styles.emptyState}>
                         <PieChart size={48} color={theme.icon} style={{ opacity: 0.5, marginBottom: Sizing.md }} />
-                        <Text style={[styles.emptyStateTitle, { color: theme.text }]}>No data available</Text>
-                        <Text style={[styles.emptyStateText, { color: theme.textMuted }]}>Log some expenses to see your spending broken down by category.</Text>
+                        <Text style={[styles.emptyStateTitle, { color: theme.text }]}>No expenses yet</Text>
+                        <Text style={[styles.emptyStateText, { color: theme.textMuted }]}>Add an expense to see totals here.</Text>
                     </View>
                 ) : (
                     <>
                         <View style={styles.summaryRow}>
                             <Card style={styles.summaryCard}>
-                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total Spent' : 'Spent'}</Text>
+                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total spent' : 'Spent'}</Text>
                                 <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.totalSpent)}</Text>
                             </Card>
                             <Card style={styles.summaryCard}>
-                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total Budget' : 'Budget'}</Text>
+                                <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>{isAllTrips ? 'Total budget' : 'Budget'}</Text>
                                 <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.totalBudget)}</Text>
                             </Card>
                         </View>
 
                         <Card style={styles.singleSummaryCard}>
-                            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Average Daily Spend</Text>
+                            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Daily average</Text>
                             <Text style={[styles.summaryValue, { color: theme.text }]}>{formatCurrency(stats.averageExpense)}</Text>
                         </Card>
 
                         <Card style={styles.breakdownCard}>
-                            <Text style={[styles.breakdownTitle, { color: theme.text }]}>By Category</Text>
+                            <Text style={[styles.breakdownTitle, { color: theme.text }]}>By category</Text>
                             {stats.categoryBreakdown.length === 0 && (
                                 <Text style={[styles.emptyStateText, { color: theme.textMuted, textAlign: 'left' }]}>No spending on this trip yet.</Text>
                             )}
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     header: {
-        paddingHorizontal: Sizing.xl,
+        paddingHorizontal: Sizing.lg,
         paddingVertical: Sizing.md,
     },
     headerTitle: {
@@ -251,6 +251,7 @@ const styles = StyleSheet.create({
         marginBottom: 6,
     },
     summaryValue: {
+        fontVariant: ['tabular-nums'],
         fontSize: 18,
         fontWeight: '700',
     },

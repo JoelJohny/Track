@@ -111,7 +111,7 @@ export default function CreateTripScreen() {
         const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
         if (!permission.granted) {
-            Alert.alert('Permission needed', 'Please allow media library access to choose a cover image.');
+            Alert.alert('Permission needed', 'Allow photo library access to choose a cover photo.');
             return;
         }
 
@@ -137,7 +137,7 @@ export default function CreateTripScreen() {
             );
             setImageUri(storedUri);
         } catch {
-            Alert.alert('Unable to use image', 'The cover image could not be saved. Please try another image.');
+            Alert.alert("Couldn't use this photo", 'The cover photo could not be saved. Try another photo.');
         } finally {
             setIsPickingImage(false);
         }
@@ -170,12 +170,12 @@ export default function CreateTripScreen() {
         const parsedBudget = parseFloat(budget);
 
         if (!trimmedTitle) {
-            Alert.alert('Trip name required', 'Please enter a trip name before saving.');
+            Alert.alert('Trip name required', 'Enter a trip name before saving.');
             return;
         }
 
         if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) {
-            Alert.alert('Invalid budget', 'Enter a budget greater than 0.');
+            Alert.alert('Budget required', 'Enter a budget above 0.');
             return;
         }
 
@@ -185,7 +185,7 @@ export default function CreateTripScreen() {
         }
 
         if (startDate > endDate) {
-            Alert.alert('Invalid date range', 'End date must be on or after the start date.');
+            Alert.alert('Check the dates', 'The end date must be on or after the start date.');
             return;
         }
 
@@ -207,7 +207,7 @@ export default function CreateTripScreen() {
         if (!saved) {
             isSavingRef.current = false;
             setIsSubmitting(false);
-            Alert.alert('Trip not saved', 'Please check the trip name, dates and budget, then try again.');
+            Alert.alert('Trip not saved', 'Check the trip name, dates and budget, then try again.');
             return;
         }
 
@@ -226,17 +226,17 @@ export default function CreateTripScreen() {
                 >
                     <X color={theme.text} size={24} />
                 </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: theme.text }]}>{isEditing ? 'Edit Trip' : 'Create New Trip'}</Text>
+                <Text style={[styles.headerTitle, { color: theme.text }]}>{isEditing ? 'Edit trip' : 'New trip'}</Text>
                 <View style={{ width: 40 }} />
             </View>
 
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}>
                 <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                     <View style={styles.form}>
-                        <Input label="Trip Name" placeholder="e.g. Summer in Italy" value={title} onChangeText={setTitle} editable={!isSubmitting} />
+                        <Input label="Trip name" placeholder="e.g. Summer in Italy" value={title} onChangeText={setTitle} editable={!isSubmitting} />
 
                         <View>
-                            <Text style={[styles.label, { color: theme.text }]}>Trip Dates</Text>
+                            <Text style={[styles.label, { color: theme.text }]}>Trip dates</Text>
                             <TouchableOpacity
                                 style={[styles.dateButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
                                 onPress={() => setIsCalendarOpen(true)}
@@ -251,7 +251,7 @@ export default function CreateTripScreen() {
 
                         <View style={styles.budgetSection}>
                             <View style={styles.budgetLabelRow}>
-                                <Text style={[styles.label, { color: theme.text }]}>Total Budget</Text>
+                                <Text style={[styles.label, { color: theme.text }]}>Total budget</Text>
                                 {/* Not a link: pushing /profile from this modal stacked a second tab navigator on top of the half-filled form. */}
                                 <Text style={[styles.settingsLink, { color: theme.textMuted }]}>Currency: {currency}</Text>
                             </View>
@@ -274,7 +274,7 @@ export default function CreateTripScreen() {
 
                         <View>
                             <View style={styles.coverLabelRow}>
-                                <Text style={[styles.label, { color: theme.text }]}>Cover Photo</Text>
+                                <Text style={[styles.label, { color: theme.text }]}>Cover photo</Text>
                                 <Text style={[styles.optionalText, { color: theme.textMuted }]}>optional</Text>
                             </View>
                             <TouchableOpacity
@@ -293,7 +293,7 @@ export default function CreateTripScreen() {
                                 ) : null}
                                 <View style={[styles.imageBtn, { backgroundColor: theme.surface }]}>
                                     <ImageIcon color={theme.text} size={20} />
-                                    <Text style={[styles.imageBtnText, { color: theme.text }]}>{imageUri ? 'Change Cover' : 'Add Cover Image'}</Text>
+                                    <Text style={[styles.imageBtnText, { color: theme.text }]}>{imageUri ? 'Change cover photo' : 'Add cover photo'}</Text>
                                 </View>
                             </TouchableOpacity>
                         </View>
@@ -305,7 +305,7 @@ export default function CreateTripScreen() {
                         <Text style={[styles.missingHint, { color: theme.textMuted }]}>{missingHint}</Text>
                     )}
                     <Button
-                        title={isEditing ? 'Update Trip' : 'Create Trip'}
+                        title={isEditing ? 'Update trip' : 'Create trip'}
                         size="lg"
                         onPress={handleSaveTrip}
                         disabled={!canSubmit}
@@ -318,7 +318,7 @@ export default function CreateTripScreen() {
                 <View style={styles.modalOverlay}>
                     <View style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
                         <View style={styles.calendarHeader}>
-                            <Text style={[styles.calendarTitle, { color: theme.text }]}>Select Trip Dates</Text>
+                            <Text style={[styles.calendarTitle, { color: theme.text }]}>Select trip dates</Text>
                             <TouchableOpacity style={[styles.doneButton, { backgroundColor: theme.primaryLight }]} onPress={() => setIsCalendarOpen(false)}>
                                 <Check size={16} color={theme.primaryText} />
                                 <Text style={[styles.doneText, { color: theme.primaryText }]}>Done</Text>
@@ -335,10 +335,10 @@ export default function CreateTripScreen() {
                                 textSectionTitleColor: theme.textMuted,
                                 selectedDayBackgroundColor: theme.primary,
                                 selectedDayTextColor: '#ffffff',
-                                todayTextColor: theme.primary,
+                                todayTextColor: theme.primaryText,
                                 dayTextColor: theme.text,
                                 textDisabledColor: theme.icon,
-                                arrowColor: theme.primary,
+                                arrowColor: theme.primaryText,
                                 monthTextColor: theme.text,
                             }}
                         />

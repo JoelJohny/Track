@@ -43,7 +43,7 @@ export function CurrencyConverter({
         disabled={disabled}
         style={{ flexDirection: 'row', alignItems: 'center', marginBottom: isMultiCurrency ? Sizing.sm : 0 }}
       >
-        <Text style={{ color: theme.primary, fontWeight: '600' }}>
+        <Text style={{ color: theme.primaryText, fontWeight: '600' }}>
           {isMultiCurrency ? '- Remove foreign currency' : '+ Paid in a different currency?'}
         </Text>
       </TouchableOpacity>
@@ -85,7 +85,7 @@ export function CurrencyConverter({
             </View>
           </View>
           <Text style={[styles.fxHint, { color: theme.textMuted }]}>
-            Rate means 1 {localCurrency || 'LOCAL'} = X {baseCurrency}.
+            How much 1 {localCurrency || 'local unit'} equals in {baseCurrency}.
           </Text>
           {convertedAmount !== null && (
             <Text style={[styles.fxPreview, { color: theme.primaryText }]}>

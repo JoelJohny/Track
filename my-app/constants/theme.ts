@@ -40,22 +40,23 @@ export const Colors = {
     category: CategoryColors,
   },
   dark: {
-    text: '#ECEDEE',
-    textMuted: '#9BA1A6',
-    background: '#151718',
-    surface: '#202427',
+    // Tinted toward the brand hue (#1434A4); raised surfaces are lighter than the background.
+    text: '#E9ECF5',
+    textMuted: '#9AA3BC',
+    background: '#0F1320',
+    surface: '#1A2032',
     tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
+    icon: '#9AA3BC',
+    tabIconDefault: '#9AA3BC',
     tabIconSelected: tintColorDark,
-    border: '#333A40',
-    divider: '#333A40',
-    primary: '#3B82F6',
-    primaryLight: '#1E3A8A',
+    border: '#2B3247',
+    divider: '#2B3247',
+    primary: '#4A6AE5', // fills only (white text 4.7:1); blue text and icons use primaryText
+    primaryLight: '#1F2A56',
     secondary: '#60A5FA',
     success: '#34D399',
     danger: '#F87171',
-    primaryText: '#93C5FD', // #3B82F6 on #1E3A8A was 2.8:1
+    primaryText: '#AFC0FF', // 7.7:1 on primaryLight, 9.1:1 on surface
     successText: '#34D399',
     dangerText: '#F87171',
     successSolid: '#047857',
@@ -97,7 +98,7 @@ export const Shadows = {
     elevation: 4,
   },
   lg: {
-    shadowColor: Colors.light.primary,
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.12,
     shadowRadius: 16.00,
