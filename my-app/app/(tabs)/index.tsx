@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Modal, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, ChevronRight, Compass, Moon, Sun } from 'lucide-react-native';
+import { Check, ChevronDown, Compass, Moon, Plus, Sun } from 'lucide-react-native';
 import { router } from 'expo-router';
 
 import { Colors, Sizing, Border, Shadows, Type } from '../../constants/theme';
@@ -11,257 +11,175 @@ import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
 import { Card } from '../../components/Card';
 import { PressableScale } from '../../components/PressableScale';
-import { formatCurrencyValue } from '../../utils/currency';
-import { formatDateRange, formatDisplayDate } from '../../utils/date';
+import { TripDashboard } from '../../components/TripDashboard';
+import { formatDateRange } from '../../utils/date';
 import { resolveStoredFileUri } from '../../utils/files';
-import { getTripStatus, TripStatus as TripTab } from '../../utils/tripStatus';
+import { getTripStatus, type TripStatus } from '../../utils/tripStatus';
 
-const TAB_OPTIONS: TripTab[] = ['Active', 'Upcoming', 'Past'];
+const SWITCHER_GROUPS: { status: TripStatus; label: string }[] = [
+  { status: 'Active', label: 'Now' },
+  { status: 'Upcoming', label: 'Upcoming' },
+  { status: 'Past', label: 'Past' },
+];
 
-export default function TripsDashboard() {
+// Home is the trip you're on: the one happening now, else the next one, else the latest.
+// A trip picked in the switcher stays for this session (nothing is saved).
+export default function HomeTab() {
   const colorScheme = useColorScheme() ?? 'light';
   const { theme: manualTheme, setTheme } = useThemeContext();
   const theme = Colors[colorScheme];
-  const [activeTab, setActiveTab] = useState<TripTab>('Active');
+  const [pickedTripId, setPickedTripId] = useState<string | null>(null);
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
 
-  // Global Store Data
   const trips = useTripStore((state) => state.trips);
-  const expenses = useTripStore((state) => state.expenses);
-  const currency = useTripStore((state) => state.currency);
   const today = useTodayKey();
   const { clearance: fabBottom } = useFloatingTabBar();
+
+  const tripsByStatus = useMemo(() => {
+    const buckets: Record<TripStatus, typeof trips> = { Active: [], Upcoming: [], Past: [] };
+    trips.forEach((trip) => buckets[getTripStatus(trip, today)].push(trip));
+    buckets.Active.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    buckets.Upcoming.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    buckets.Past.sort((a, b) => b.endDate.localeCompare(a.endDate));
+    return buckets;
+  }, [trips, today]);
+
+  const shownTrip = trips.find((trip) => trip.id === pickedTripId)
+    ?? tripsByStatus.Active[0]
+    ?? tripsByStatus.Upcoming[0]
+    ?? tripsByStatus.Past[0];
 
   const toggleTheme = () => {
     setTheme(manualTheme === 'light' ? 'dark' : 'light');
   };
+  const ThemeIcon = manualTheme === 'dark' ? Sun : Moon;
+  const themeLabel = manualTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
-  const tripsByTab = useMemo(() => {
-    const buckets: Record<TripTab, typeof trips> = {
-      Active: [],
-      Upcoming: [],
-      Past: [],
-    };
-
-    trips.forEach((trip) => {
-      const status = getTripStatus(trip, today);
-      buckets[status].push(trip);
-    });
-
-    buckets.Active.sort((a, b) => a.startDate.localeCompare(b.startDate));
-    buckets.Upcoming.sort((a, b) => a.startDate.localeCompare(b.startDate));
-    buckets.Past.sort((a, b) => b.endDate.localeCompare(a.endDate));
-
-    return buckets;
-  }, [trips, today]);
-
-  const spentByTripId = useMemo(() => {
-    const totals: Record<string, number> = {};
-
-    expenses.forEach((expense) => {
-      totals[expense.tripId] = (totals[expense.tripId] || 0) + expense.amount;
-    });
-
-    return totals;
-  }, [expenses]);
-
-  const visibleTrips = tripsByTab[activeTab];
-  const featuredTrip = visibleTrips[0];
-  const otherTrips = visibleTrips.slice(1);
-  const featuredTripSpent = featuredTrip ? spentByTripId[featuredTrip.id] || 0 : 0;
-  // Refunds can push spending below zero; a budget of 0 has no progress to show.
-  const featuredTripProgress = featuredTrip && featuredTrip.budget > 0
-    ? Math.min(Math.max(featuredTripSpent / featuredTrip.budget, 0), 1)
-    : 0;
-  const otherTabsWithTrips = TAB_OPTIONS.filter((tab) => tab !== activeTab && tripsByTab[tab].length > 0);
-  const otherTripCount = otherTabsWithTrips.reduce((sum, tab) => sum + tripsByTab[tab].length, 0);
-  const otherTripsSummary = otherTabsWithTrips
-    .map((tab) => `${tripsByTab[tab].length} ${tab.toLowerCase()}`)
-    .join(' and ');
-
-  const formatCurrency = (amount: number) => {
-    return formatCurrencyValue(amount, currency);
-  };
-
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.headerTitleContainer}>
-          <View style={[styles.logoCircle, { backgroundColor: theme.primaryLight }]}>
-            <Compass size={20} color={theme.primaryText} />
+  if (!shownTrip) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
+        <View style={styles.header}>
+          <View style={styles.headerTitleContainer}>
+            <View style={[styles.logoCircle, { backgroundColor: theme.primaryLight }]}>
+              <Compass size={20} color={theme.primaryText} />
+            </View>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>TripTrack</Text>
           </View>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>TripTrack</Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Sizing.md }}>
-          <TouchableOpacity
-            onPress={toggleTheme}
-            accessibilityRole="button"
-            accessibilityLabel={manualTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-          >
-            {manualTheme === 'dark' ? <Sun color={theme.icon} size={24} /> : <Moon color={theme.icon} size={24} />}
+          <TouchableOpacity onPress={toggleTheme} accessibilityRole="button" accessibilityLabel={themeLabel}>
+            <ThemeIcon color={theme.icon} size={24} />
           </TouchableOpacity>
         </View>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Segmented Control */}
-        <View style={[styles.segmentContainer, { backgroundColor: theme.border }]}>
-          {TAB_OPTIONS.map((tab) => {
-            const isActive = activeTab === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                style={[
-                  styles.segmentButton,
-                  isActive && { backgroundColor: theme.primary, ...Shadows.sm },
-                ]}
-                onPress={() => setActiveTab(tab)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-                accessibilityLabel={`${tab} trips, ${tripsByTab[tab].length}`}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    { color: isActive ? '#fff' : theme.textMuted },
-                    isActive && styles.segmentTextActive
-                  ]}
-                >
-                  {tab}
-                </Text>
-              </TouchableOpacity>
-            )
-          })}
+        <View style={styles.emptyState}>
+          <Card>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips yet</Text>
+            <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Tap + to add one.</Text>
+          </Card>
         </View>
+        <PressableScale
+          rippleColor="rgba(255,255,255,0.25)"
+          style={[styles.fab, { backgroundColor: theme.primary, bottom: fabBottom, ...Shadows.lg }]}
+          onPress={() => router.push('/create-trip')}
+          accessibilityRole="button"
+          accessibilityLabel="Create trip"
+        >
+          <Plus size={32} color="#fff" />
+        </PressableScale>
+      </SafeAreaView>
+    );
+  }
 
-        {/* Featured Card */}
-        {featuredTrip ? (
-          <>
-            <PressableScale
-              onPress={() => router.push(`/trip/${featuredTrip.id}`)}
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${featuredTrip.title}`}
-            >
-              <Card padding="none" style={styles.featuredCard}>
-                {featuredTrip.image ? (
-                  <Image
-                    source={{ uri: resolveStoredFileUri(featuredTrip.image) }}
-                    style={styles.featuredImage}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View style={[styles.featuredImage, styles.fallbackCover]} />
-                )}
-                <View style={styles.overlay} />
+  const closeSwitcher = () => setIsSwitcherOpen(false);
 
-                <View style={styles.featuredContent}>
-                  <View style={[styles.badge, { backgroundColor: theme.success + '20' }]}>
-                    <View style={[styles.badgeDot, { backgroundColor: theme.success }]} />
-                    <Text style={[styles.badgeText, { color: theme.success }]}>{activeTab}</Text>
-                  </View>
+  return (
+    <View style={styles.container}>
+      <TripDashboard
+        tripId={shownTrip.id}
+        headerLeft={
+          <TouchableOpacity
+            style={styles.switcher}
+            onPress={() => setIsSwitcherOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`${shownTrip.title}. Switch trip`}
+          >
+            <Text style={styles.switcherText} numberOfLines={1}>{shownTrip.title}</Text>
+            <ChevronDown color="#fff" size={20} />
+          </TouchableOpacity>
+        }
+        headerRight={
+          <TouchableOpacity style={styles.headerIconBtn} onPress={toggleTheme} accessibilityRole="button" accessibilityLabel={themeLabel}>
+            <ThemeIcon color="#fff" size={20} />
+          </TouchableOpacity>
+        }
+      />
 
-                  <View style={styles.featuredBottom}>
-                    <View style={styles.featuredInfo}>
-                      <Text style={styles.featuredDates}>
-                        {formatDateRange(featuredTrip.startDate, featuredTrip.endDate)}
-                      </Text>
-                      <Text style={styles.featuredTitle}>{featuredTrip.title}</Text>
-                      <View style={styles.featuredSpentRow}>
-                        <Text style={styles.featuredSpent}>{formatCurrency(featuredTripSpent)}</Text>
-                        <Text style={styles.featuredSpentOf}>spent of {formatCurrency(featuredTrip.budget)}</Text>
-                      </View>
-                      <View
-                        style={styles.progressTrack}
-                        accessibilityRole="progressbar"
-                        accessibilityValue={{ min: 0, max: 100, now: Math.round(featuredTripProgress * 100) }}
+      <Modal visible={isSwitcherOpen} transparent animationType="slide" onRequestClose={closeSwitcher}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeSwitcher} accessible={false} />
+          <SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: theme.surface }]}>
+            <Text style={[styles.sheetTitle, { color: theme.text }]}>Switch trip</Text>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {SWITCHER_GROUPS.map(({ status, label }) => tripsByStatus[status].length > 0 && (
+                <View key={status}>
+                  <Text style={[styles.groupLabel, { color: theme.textMuted }]}>{label}</Text>
+                  {tripsByStatus[status].map((trip) => {
+                    const isShown = trip.id === shownTrip.id;
+                    return (
+                      <TouchableOpacity
+                        key={trip.id}
+                        style={styles.tripRow}
+                        onPress={() => {
+                          setPickedTripId(trip.id);
+                          closeSwitcher();
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: isShown }}
+                        accessibilityLabel={trip.title}
                       >
-                        <View
-                          style={[
-                            styles.progressFill,
-                            {
-                              width: `${featuredTripProgress * 100}%`,
-                              backgroundColor: featuredTripSpent > featuredTrip.budget ? '#F87171' : '#fff',
-                            },
-                          ]}
-                        />
-                      </View>
-                    </View>
-                  </View>
+                        {trip.image ? (
+                          <Image source={{ uri: resolveStoredFileUri(trip.image) }} style={styles.thumb} />
+                        ) : (
+                          <View style={[styles.thumb, styles.thumbFallback]}>
+                            <Text style={styles.thumbInitial}>{Array.from(trip.title.trim())[0]?.toUpperCase() ?? ''}</Text>
+                          </View>
+                        )}
+                        <View style={styles.tripRowText}>
+                          <Text style={[styles.tripRowTitle, { color: theme.text }]} numberOfLines={1}>{trip.title}</Text>
+                          <Text style={[styles.tripRowDates, { color: theme.textMuted }]}>{formatDateRange(trip.startDate, trip.endDate)}</Text>
+                        </View>
+                        {isShown && <Check color={theme.primaryText} size={20} />}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
-              </Card>
-            </PressableScale>
-          </>
-        ) : (
-          <View style={styles.emptyState}>
-            <Card>
-              {trips.length === 0 ? (
-                <>
-                  <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips yet</Text>
-                  <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Tap + to add one.</Text>
-                </>
-              ) : (
-                <>
-                  <Text style={[styles.emptyTitle, { color: theme.text }]}>No {activeTab.toLowerCase()} trips</Text>
-                  <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
-                    {otherTripCount > 0
-                      ? `You have ${otherTripsSummary} trip${otherTripCount === 1 ? '' : 's'}.`
-                      : 'Tap + to plan a new trip.'}
-                  </Text>
-                </>
-              )}
-            </Card>
-          </View>
-        )}
-
-        {/* Upcoming Section */}
-        {otherTrips.length > 0 && (
-          <>
-            <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>{activeTab} trips</Text>
-            </View>
-
-            {otherTrips.map(trip => (
-              <PressableScale
-                key={trip.id}
-                onPress={() => router.push(`/trip/${trip.id}`)}
+              ))}
+            </ScrollView>
+            <View style={[styles.sheetFooter, { borderTopColor: theme.divider }]}>
+              <TouchableOpacity
+                style={styles.footerLink}
+                onPress={() => {
+                  closeSwitcher();
+                  router.push('/create-trip');
+                }}
                 accessibilityRole="button"
-                accessibilityLabel={`Open ${trip.title}`}
               >
-                <Card padding="md" style={styles.upcomingCard}>
-                  {trip.image ? (
-                    <Image source={{ uri: resolveStoredFileUri(trip.image) }} style={styles.upcomingImage} />
-                  ) : (
-                    <View style={[styles.upcomingImage, styles.fallbackCover, styles.fallbackThumb]}>
-                      <Text style={styles.fallbackInitial}>{Array.from(trip.title.trim())[0]?.toUpperCase() ?? ''}</Text>
-                    </View>
-                  )}
-                  <View style={styles.upcomingInfo}>
-                    <Text style={[styles.upcomingTitle, { color: theme.text }]}>{trip.title}</Text>
-                    <Text style={[styles.upcomingDates, { color: theme.textMuted }]}>
-                      {formatDisplayDate(trip.startDate)}
-                    </Text>
-                  </View>
-                  <ChevronRight size={20} color={theme.icon} />
-                </Card>
-              </PressableScale>
-            ))}
-          </>
-        )}
-
-        <View style={{ height: fabBottom }} />
-      </ScrollView>
-
-      {/* FAB - Creates a new trip */}
-      <PressableScale
-        rippleColor="rgba(255,255,255,0.25)"
-        style={[styles.fab, { backgroundColor: theme.primary, bottom: fabBottom, ...Shadows.lg }]}
-        onPress={() => router.push('/create-trip')}
-        accessibilityRole="button"
-        accessibilityLabel="Create trip"
-      >
-        <Plus size={32} color="#fff" />
-      </PressableScale>
-    </SafeAreaView>
+                <Plus color={theme.primaryText} size={20} />
+                <Text style={[styles.footerLinkText, { color: theme.primaryText }]}>New trip</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.footerLink}
+                onPress={() => {
+                  closeSwitcher();
+                  router.navigate('/trips');
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.footerLinkText, { color: theme.primaryText }]}>All trips</Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
@@ -291,172 +209,9 @@ const styles = StyleSheet.create({
   headerTitle: {
     ...Type.title,
   },
-  scrollContent: {
-    paddingHorizontal: Sizing.lg,
-    paddingTop: Sizing.md,
-  },
-  segmentContainer: {
-    flexDirection: 'row',
-    borderRadius: Border.pill,
-    padding: 4,
-    marginBottom: Sizing.lg,
-  },
-  segmentButton: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: Border.pill,
-  },
-  segmentText: {
-    ...Type.secondary,
-    fontWeight: '500',
-  },
-  segmentTextActive: {
-    fontWeight: '600',
-  },
-  featuredCard: {
-    height: 240,
-    marginBottom: Sizing.xl,
-    overflow: 'hidden',
-  },
-  featuredImage: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.35)', // dark overlay for contrast
-  },
-  featuredContent: {
-    flex: 1,
-    padding: Sizing.lg,
-    justifyContent: 'space-between',
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Border.pill,
-    gap: 6,
-  },
-  badgeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  badgeText: {
-    ...Type.caption,
-    fontWeight: '600',
-  },
-  featuredBottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-  },
-  featuredDates: {
-    ...Type.caption,
-    fontWeight: '400',
-    color: '#E2E8F0',
-    marginBottom: 4,
-  },
-  featuredTitle: {
-    ...Type.title,
-    color: '#ffffff',
-    marginBottom: 8,
-  },
-  featuredInfo: {
-    flex: 1,
-  },
-  featuredSpentRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 10,
-  },
-  featuredSpent: {
-    ...Type.headline,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-    color: '#ffffff',
-  },
-  featuredSpentOf: {
-    ...Type.secondary,
-    color: '#E2E8F0',
-    fontWeight: '500',
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Sizing.md,
-  },
-  sectionTitle: {
-    ...Type.headline,
-  },
-  seeAllText: {
-    ...Type.secondary,
-    fontWeight: '500',
-  },
-  upcomingCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: Sizing.sm,
-    gap: Sizing.md,
-    marginBottom: Sizing.sm,
-  },
-  upcomingImage: {
-    width: 60,
-    height: 60,
-    borderRadius: Border.md,
-  },
-  upcomingInfo: {
-    flex: 1,
-    gap: 4,
-  },
-  upcomingTitle: {
-    ...Type.body,
-    fontWeight: '600',
-  },
-  upcomingDates: {
-    ...Type.secondary,
-  },
-  // Brand blue in both themes, so the white text and status badge read the same as on a photo.
-  fallbackCover: {
-    backgroundColor: Colors.light.primary,
-  },
-  fallbackThumb: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fallbackInitial: {
-    ...Type.title,
-    color: '#fff',
-  },
-  fab: {
-    position: 'absolute',
-    right: Sizing.lg,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   emptyState: {
+    paddingHorizontal: Sizing.lg,
     paddingVertical: Sizing.xl * 2,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   emptyTitle: {
     ...Type.headline,
@@ -467,5 +222,113 @@ const styles = StyleSheet.create({
     ...Type.secondary,
     textAlign: 'center',
     lineHeight: 20,
-  }
+  },
+  fab: {
+    position: 'absolute',
+    right: Sizing.lg,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  // Matches the trip screen's header buttons, which sit on the photo or brand blue.
+  switcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+    gap: 6,
+    marginRight: Sizing.sm,
+    paddingVertical: Sizing.sm,
+    paddingLeft: 14,
+    paddingRight: Sizing.sm,
+    borderRadius: Border.pill,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  switcherText: {
+    ...Type.headline,
+    color: '#fff',
+    flexShrink: 1,
+  },
+  headerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sheetOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  sheet: {
+    maxHeight: '80%',
+    borderTopLeftRadius: Border.xl,
+    borderTopRightRadius: Border.xl,
+    paddingHorizontal: Sizing.lg,
+    paddingTop: Sizing.lg,
+  },
+  sheetTitle: {
+    ...Type.headline,
+    marginBottom: Sizing.xs,
+  },
+  groupLabel: {
+    ...Type.secondary,
+    fontWeight: '600',
+    marginTop: Sizing.md,
+    marginBottom: Sizing.xs,
+  },
+  tripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Sizing.md,
+    paddingVertical: Sizing.sm,
+  },
+  thumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+  },
+  // Brand blue in both themes, like the trip screen's header when there is no photo.
+  thumbFallback: {
+    backgroundColor: Colors.light.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  thumbInitial: {
+    ...Type.headline,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  tripRowText: {
+    flex: 1,
+  },
+  tripRowTitle: {
+    ...Type.body,
+    fontWeight: '600',
+  },
+  tripRowDates: {
+    ...Type.secondary,
+    marginTop: 2,
+  },
+  sheetFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: Sizing.md,
+    paddingVertical: Sizing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: Sizing.xs,
+  },
+  footerLinkText: {
+    ...Type.secondary,
+    fontWeight: '600',
+  },
 });

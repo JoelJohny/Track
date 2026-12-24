@@ -46,9 +46,9 @@ At launch the app checks for an update and downloads it in the background. `useU
 
 The app uses file-based expo-router with `typedRoutes` and the React Compiler turned on (see `experiments` in `app.json`). The root `_layout.tsx` is a header-less Stack that wraps:
 
-- the `(tabs)` group: Home, Trips, Stats and Settings. Only the labels changed; the route files are still `index`, `trips`, `stats` and `profile`.
+- the `(tabs)` group: Home, Trips, Stats and Settings. Only the labels changed; the route files are still `index`, `trips`, `stats` and `profile`. Home shows one trip (the current one, else the next, else the latest; a trip switcher changes it for the session) by rendering `components/TripDashboard.tsx`, the same component as `trip/[id]/index`. Trips lists every trip by status and creates new ones.
 - the modal routes `create-trip`, `add-expense`, `select-category` and `add-category`
-- the nested `trip/[id]` stack (dashboard `index`, `activity`, `expense/[expenseId]`)
+- the nested `trip/[id]` stack (dashboard `index`, `activity`, `balances` for group balances and members, `expense/[expenseId]`)
 
 Declare new root-level screens there to set their presentation. Two screens also act as edit screens, depending on their params:
 
