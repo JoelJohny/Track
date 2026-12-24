@@ -9,8 +9,7 @@ import { useColorScheme, useThemeContext } from '../../hooks/use-color-scheme';
 import { useFloatingTabBar } from '../../hooks/use-floating-tab-bar';
 import { useTodayKey } from '../../hooks/use-today';
 import { useTripStore } from '../../store/useTripStore';
-import { Card } from '../../components/Card';
-import { PressableScale } from '../../components/PressableScale';
+import { Button } from '../../components/Button';
 import { TripDashboard } from '../../components/TripDashboard';
 import { formatDateRange } from '../../utils/date';
 import { resolveStoredFileUri } from '../../utils/files';
@@ -69,21 +68,17 @@ export default function HomeTab() {
             <ThemeIcon color={theme.icon} size={24} />
           </TouchableOpacity>
         </View>
-        <View style={styles.emptyState}>
-          <Card>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips yet</Text>
-            <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Tap + to add one.</Text>
-          </Card>
+        {/* First launch: one sentence on what the app does and a single first step (no + button). */}
+        <View style={[styles.welcome, { paddingBottom: fabBottom }]}>
+          <View style={[styles.welcomeIcon, { backgroundColor: theme.primaryLight }]}>
+            <Compass size={44} color={theme.primaryText} />
+          </View>
+          <Text style={[styles.welcomeTitle, { color: theme.text }]}>Plan your first trip</Text>
+          <Text style={[styles.welcomeText, { color: theme.textMuted }]}>
+            Add a trip and its budget, then log what you spend as you go. Everything stays on this phone.
+          </Text>
+          <Button title="New trip" onPress={() => router.push('/create-trip')} style={styles.welcomeButton} />
         </View>
-        <PressableScale
-          rippleColor="rgba(255,255,255,0.25)"
-          style={[styles.fab, { backgroundColor: theme.primary, bottom: fabBottom, ...Shadows.lg }]}
-          onPress={() => router.push('/create-trip')}
-          accessibilityRole="button"
-          accessibilityLabel="Create trip"
-        >
-          <Plus size={32} color="#fff" />
-        </PressableScale>
       </SafeAreaView>
     );
   }
@@ -96,18 +91,18 @@ export default function HomeTab() {
         tripId={shownTrip.id}
         headerLeft={
           <TouchableOpacity
-            style={styles.switcher}
+            style={[styles.switcher, { backgroundColor: theme.surface }]}
             onPress={() => setIsSwitcherOpen(true)}
             accessibilityRole="button"
             accessibilityLabel={`${shownTrip.title}. Switch trip`}
           >
-            <Text style={styles.switcherText} numberOfLines={1}>{shownTrip.title}</Text>
-            <ChevronDown color="#fff" size={20} />
+            <Text style={[styles.switcherText, { color: theme.text }]} numberOfLines={1}>{shownTrip.title}</Text>
+            <ChevronDown color={theme.text} size={20} />
           </TouchableOpacity>
         }
         headerRight={
-          <TouchableOpacity style={styles.headerIconBtn} onPress={toggleTheme} accessibilityRole="button" accessibilityLabel={themeLabel}>
-            <ThemeIcon color="#fff" size={20} />
+          <TouchableOpacity style={[styles.headerIconBtn, { backgroundColor: theme.surface }]} onPress={toggleTheme} accessibilityRole="button" accessibilityLabel={themeLabel}>
+            <ThemeIcon color={theme.text} size={20} />
           </TouchableOpacity>
         }
       />
@@ -209,30 +204,35 @@ const styles = StyleSheet.create({
   headerTitle: {
     ...Type.title,
   },
-  emptyState: {
-    paddingHorizontal: Sizing.lg,
-    paddingVertical: Sizing.xl * 2,
-  },
-  emptyTitle: {
-    ...Type.headline,
-    marginBottom: Sizing.sm,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    ...Type.secondary,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  fab: {
-    position: 'absolute',
-    right: Sizing.lg,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  welcome: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: Sizing.xl,
   },
-  // Matches the trip screen's header buttons, which sit on the photo or brand blue.
+  welcomeIcon: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: Sizing.lg,
+  },
+  welcomeTitle: {
+    ...Type.title,
+    textAlign: 'center',
+    marginBottom: Sizing.sm,
+  },
+  welcomeText: {
+    ...Type.body,
+    textAlign: 'center',
+    lineHeight: 23,
+    marginBottom: Sizing.xl,
+  },
+  welcomeButton: {
+    alignSelf: 'stretch',
+  },
+  // Solid like the trip screen's header buttons (colour set inline), so they stay visible on any photo.
   switcher: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -243,18 +243,17 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: Sizing.sm,
     borderRadius: Border.pill,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    ...Shadows.sm,
   },
   switcherText: {
     ...Type.headline,
-    color: '#fff',
     flexShrink: 1,
   },
   headerIconBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    ...Shadows.sm,
     justifyContent: 'center',
     alignItems: 'center',
   },

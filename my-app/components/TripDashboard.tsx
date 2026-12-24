@@ -160,8 +160,8 @@ export function TripDashboard({ tripId, headerLeft, headerRight }: TripDashboard
       <View style={styles.header}>
         {headerLeft ?? (
           <>
-            <TouchableOpacity style={styles.iconBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
-              <ArrowLeft color="#fff" size={24} />
+            <TouchableOpacity style={[styles.iconBtn, { backgroundColor: theme.surface }]} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
+              <ArrowLeft color={theme.text} size={24} />
             </TouchableOpacity>
             <Text style={styles.headerTitle} numberOfLines={1}>{trip.title}</Text>
           </>
@@ -169,15 +169,15 @@ export function TripDashboard({ tripId, headerLeft, headerRight }: TripDashboard
         <View style={styles.headerActions}>
           {headerRight}
           <TouchableOpacity
-            style={styles.iconBtn}
+            style={[styles.iconBtn, { backgroundColor: theme.surface }]}
             onPress={() => router.push({ pathname: '/create-trip', params: { tripId: trip.id } })}
             accessibilityRole="button"
             accessibilityLabel="Edit trip"
           >
-            <Pencil color="#fff" size={20} />
+            <Pencil color={theme.text} size={20} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtn} onPress={handleMoreActions} accessibilityRole="button" accessibilityLabel="More trip actions">
-            <MoreHorizontal color="#fff" size={20} />
+          <TouchableOpacity style={[styles.iconBtn, { backgroundColor: theme.surface }]} onPress={handleMoreActions} accessibilityRole="button" accessibilityLabel="More trip actions">
+            <MoreHorizontal color={theme.text} size={20} />
           </TouchableOpacity>
         </View>
       </View>
@@ -357,14 +357,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Sizing.xl,
+    paddingHorizontal: Sizing.lg,
     paddingVertical: Sizing.md,
   },
   iconBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    // Solid (colour set inline from the theme) so it stays visible on any cover photo.
+    ...Shadows.sm,
     justifyContent: 'center',
     alignItems: 'center',
   },
