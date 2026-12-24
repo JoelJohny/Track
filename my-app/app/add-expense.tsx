@@ -38,8 +38,7 @@ import { Border, Colors, Sizing, Type } from '../constants/theme';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { AttachmentManager } from '../components/expense/AttachmentManager';
-import { CurrencyConverter } from '../components/expense/CurrencyConverter';
-import { SplitExpenseManager } from '../components/expense/SplitExpenseManager';
+import { SplitExpenseManager, buildEqualSplitShares, type SplitMode } from '../components/expense/SplitExpenseManager';
 import { hapticSuccess } from '../utils/haptics';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { getCurrencySymbol } from '../utils/currency';
@@ -47,8 +46,6 @@ import { getCategoryIconByName } from '../utils/categoryIcons';
 import { formatDisplayDate, toDateKey, todayKey } from '../utils/date';
 import {
   AMOUNT_DECIMALS,
-  EXCHANGE_RATE_DECIMALS,
-  LOCAL_AMOUNT_DECIMALS,
   sanitizeDecimalInput,
 } from '../utils/decimalInput';
 import { ATTACHMENT_DIRECTORY_NAME, copyIntoAppStorage, resolveStoredFileUri } from '../utils/files';
@@ -62,7 +59,6 @@ import {
 } from '../store/types';
 
 type EntryType = 'expense' | 'refund';
-type SplitMode = 'equal' | 'custom';
 type PickerAsset = {
   uri: string;
   name?: string | null;
@@ -72,14 +68,6 @@ type PickerAsset = {
 
 const sanitizeAmount = (value: string) => {
   return sanitizeDecimalInput(value, AMOUNT_DECIMALS);
-};
-
-// Every amount derived from a foreign-currency entry goes through this one
-// rounding, so the split check, the auto-fill and the saved amount agree.
-const roundToCents = (value: number) => Number(value.toFixed(2));
-
-const sanitizeCurrencyCode = (value: string) => {
-  return value.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase();
 };
 
 const createAttachmentId = () => {
@@ -118,22 +106,6 @@ const isImageAttachment = (attachment: ExpenseAttachment) => {
 
 const hasGroupSplit = (expense: Expense | null | undefined) => {
   return Boolean(expense?.paidByMemberId && expense.splitShares && expense.splitShares.length > 0);
-};
-
-const buildEqualSplitShares = (totalAmount: number, memberIds: string[]): ExpenseSplitShare[] => {
-  const uniqueMemberIds = Array.from(new Set(memberIds));
-  if (!Number.isFinite(totalAmount) || totalAmount <= 0 || uniqueMemberIds.length === 0) {
-    return [];
-  }
-
-  const totalMinorUnits = Math.round(totalAmount * 100);
-  const baseShare = Math.floor(totalMinorUnits / uniqueMemberIds.length);
-  const remainder = totalMinorUnits - baseShare * uniqueMemberIds.length;
-
-  return uniqueMemberIds.map((memberId, index) => ({
-    memberId,
-    amount: (baseShare + (index < remainder ? 1 : 0)) / 100,
-  }));
 };
 
 const isEvenSplitDistribution = (shares: ExpenseSplitShare[], totalAmount: number) => {
@@ -187,10 +159,6 @@ export default function AddExpenseScreen() {
   );
   const [title, setTitle] = useState(existingExpense?.title || '');
   const [note, setNote] = useState(existingExpense?.note || '');
-  const [isMultiCurrency, setIsMultiCurrency] = useState(!!existingExpense?.localCurrency);
-  const [localCurrency, setLocalCurrency] = useState(existingExpense?.localCurrency || '');
-  const [localAmount, setLocalAmount] = useState(existingExpense?.localAmount ? existingExpense.localAmount.toString() : '');
-  const [exchangeRate, setExchangeRate] = useState(existingExpense?.exchangeRate ? existingExpense.exchangeRate.toString() : '');
   const [tagsText, setTagsText] = useState(existingExpense?.tags ? existingExpense.tags.join(', ') : '');
   // A calendar day ('YYYY-MM-DD'), never a UTC slice of a timestamp: that is the
   // previous day east of UTC, and editing used to move the expense back a day.
@@ -234,16 +202,7 @@ export default function AddExpenseScreen() {
   });
 
   const absoluteAmount = Math.abs(parseFloat(amount) || 0);
-  const parsedLocalAmount = parseFloat(localAmount);
-  const parsedExchangeRate = parseFloat(exchangeRate);
-  const hasValidLocalCurrencyCode = sanitizeCurrencyCode(localCurrency).length === 3;
-  const hasValidForeignInputs =
-    Number.isFinite(parsedLocalAmount) &&
-    parsedLocalAmount > 0 &&
-    Number.isFinite(parsedExchangeRate) &&
-    parsedExchangeRate > 0;
-  const convertedAmount = hasValidForeignInputs ? roundToCents(parsedLocalAmount * parsedExchangeRate) : null;
-  const splitPreviewBaseAmount = isMultiCurrency && convertedAmount !== null ? convertedAmount : absoluteAmount;
+  const splitPreviewBaseAmount = absoluteAmount;
   const isSplitActive = groupMembers.length > 0 && isSplitEnabled;
   const customSplitDraftEntries = useMemo(() => {
     return selectedSplitMemberIds.map((memberId) => {
@@ -275,10 +234,7 @@ export default function AddExpenseScreen() {
     selectedSplitMemberIds.length > 0
     && hasEveryCustomSplitAmount
     && customSplitDeltaMinorUnits === 0;
-  // A conversion can round to 0.00 (e.g. 1 JPY at 0.004), which the store rejects.
-  const hasRequiredAmount = isMultiCurrency
-    ? hasValidForeignInputs && hasValidLocalCurrencyCode && (convertedAmount ?? 0) > 0
-    : absoluteAmount > 0;
+  const hasRequiredAmount = absoluteAmount > 0;
   const hasValidSplitAmounts = !isSplitActive || splitMode === 'equal' || hasValidCustomSplit;
   const hasValidGroupSelection =
     !isSplitActive
@@ -304,15 +260,6 @@ export default function AddExpenseScreen() {
       setSelectedCategoryId(null);
     }
   }, [setSelectedCategoryId, storeSelectedCategoryId]);
-
-  useEffect(() => {
-    if (!isMultiCurrency || convertedAmount === null) {
-      return;
-    }
-
-    const convertedText = sanitizeAmount(convertedAmount.toFixed(AMOUNT_DECIMALS));
-    setAmount((current) => (current === convertedText ? current : convertedText));
-  }, [convertedAmount, isMultiCurrency]);
 
   useEffect(() => {
     if (groupMembers.length === 0) {
@@ -416,30 +363,6 @@ export default function AddExpenseScreen() {
     setAmount(sanitizeAmount(text));
   };
 
-  const handleLocalAmountChange = (text: string) => {
-    setLocalAmount(sanitizeDecimalInput(text, LOCAL_AMOUNT_DECIMALS));
-  };
-
-  const handleExchangeRateChange = (text: string) => {
-    setExchangeRate(sanitizeDecimalInput(text, EXCHANGE_RATE_DECIMALS));
-  };
-
-  const handleLocalCurrencyChange = (text: string) => {
-    setLocalCurrency(sanitizeCurrencyCode(text));
-  };
-
-  const handleToggleMultiCurrency = () => {
-    if (isMultiCurrency) {
-      setIsMultiCurrency(false);
-      setLocalCurrency('');
-      setLocalAmount('');
-      setExchangeRate('');
-      return;
-    }
-
-    setIsMultiCurrency(true);
-  };
-
   const handleToggleSplitMember = (memberId: string) => {
     setSelectedSplitMemberIds((current) => {
       if (current.includes(memberId)) {
@@ -452,10 +375,6 @@ export default function AddExpenseScreen() {
 
       return [...current, memberId];
     });
-  };
-
-  const handleSelectAllSplitMembers = () => {
-    setSelectedSplitMemberIds(groupMembers.map((member) => member.id));
   };
 
   const handleSplitModeChange = (nextMode: SplitMode) => {
@@ -493,17 +412,6 @@ export default function AddExpenseScreen() {
       ...current,
       [memberId]: sanitizeAmount(value),
     }));
-  };
-
-  const handleAutoFillCustomSplit = () => {
-    const seededShares = buildEqualSplitShares(splitPreviewBaseAmount, selectedSplitMemberIds);
-    setCustomSplitAmounts(() => {
-      const next: Record<string, string> = {};
-      seededShares.forEach((share) => {
-        next[share.memberId] = sanitizeAmount(share.amount.toFixed(2));
-      });
-      return next;
-    });
   };
 
   const handleDateSelect = (day: DateData) => {
@@ -671,37 +579,9 @@ export default function AddExpenseScreen() {
       return;
     }
 
-    const normalizedLocalCurrency = sanitizeCurrencyCode(localCurrency);
-    const localAmountValue = parseFloat(localAmount);
-    const exchangeRateValue = parseFloat(exchangeRate);
-    const hasValidLocalAmount = Number.isFinite(localAmountValue) && localAmountValue > 0;
-    const hasValidExchangeRate = Number.isFinite(exchangeRateValue) && exchangeRateValue > 0;
-
-    if (!isMultiCurrency && absoluteAmount <= 0) {
+    if (absoluteAmount <= 0) {
       Alert.alert('Amount required', 'Enter an amount above 0.');
       return;
-    }
-
-    if (isMultiCurrency) {
-      if (!normalizedLocalCurrency) {
-        Alert.alert('Currency required', 'Enter the local 3-letter currency code (for example EUR, JPY, INR).');
-        return;
-      }
-
-      if (!hasValidLocalAmount) {
-        Alert.alert('Local amount required', 'Enter a local amount above 0.');
-        return;
-      }
-
-      if (!hasValidExchangeRate) {
-        Alert.alert('Rate required', `Enter how much 1 ${normalizedLocalCurrency} equals in ${currency}.`);
-        return;
-      }
-
-      if ((convertedAmount ?? 0) <= 0) {
-        Alert.alert('Amount too small', `${localAmountValue} ${normalizedLocalCurrency} converts to less than 0.01 ${currency}.`);
-        return;
-      }
     }
 
     if (!selectedCategory) {
@@ -716,9 +596,7 @@ export default function AddExpenseScreen() {
     }
 
     const fallbackTitle = entryType === 'refund' ? 'Refund' : 'Expense';
-    // convertedAmount is already rounded to cents: the same value the split check
-    // and the on-screen amount use.
-    const finalAbsoluteAmount = isMultiCurrency && convertedAmount !== null ? convertedAmount : absoluteAmount;
+    const finalAbsoluteAmount = absoluteAmount;
     const finalSignedAmount = entryType === 'refund' ? -finalAbsoluteAmount : finalAbsoluteAmount;
 
     const normalizedPayerId = groupMemberIdSet.has(selectedPayerId) ? selectedPayerId : '';
@@ -773,11 +651,10 @@ export default function AddExpenseScreen() {
       tags: parseTags(),
     };
 
-    if (isMultiCurrency && hasValidLocalAmount && hasValidExchangeRate && normalizedLocalCurrency) {
-      payload.localCurrency = normalizedLocalCurrency;
-      payload.localAmount = localAmountValue;
-      payload.exchangeRate = exchangeRateValue;
-    } else if (isEditing) {
+    // Foreign amounts can no longer be entered. An older expense keeps its saved one (fields left
+    // undefined) only while its amount is unchanged; otherwise the three fields are cleared together.
+    if (isEditing && existingExpense?.localCurrency
+      && Math.round(finalAbsoluteAmount * 100) !== Math.round(Math.abs(existingExpense.amount) * 100)) {
       payload.localCurrency = '';
       payload.localAmount = 0;
       payload.exchangeRate = 0;
@@ -901,7 +778,7 @@ export default function AddExpenseScreen() {
                 placeholder="0.00"
                 placeholderTextColor={theme.icon}
                 autoFocus={!isEditing}
-                editable={!isSubmitting && !isAddingAttachment && !isMultiCurrency}
+                editable={!isSubmitting && !isAddingAttachment}
               />
               <View style={[styles.currencySelect, { backgroundColor: theme.primaryLight }]}>
                 <Text style={[styles.currencyCode, { color: theme.primaryText }]}>{currency}</Text>
@@ -913,20 +790,6 @@ export default function AddExpenseScreen() {
                 ? 'Money back. Lowers the trip total.'
                 : 'Counts toward the trip total.'}
             </Text>
-
-            <CurrencyConverter
-              baseCurrency={currency}
-              isMultiCurrency={isMultiCurrency}
-              localCurrency={localCurrency}
-              localAmount={localAmount}
-              exchangeRate={exchangeRate}
-              convertedAmount={convertedAmount}
-              onToggleMultiCurrency={handleToggleMultiCurrency}
-              onLocalCurrencyChange={handleLocalCurrencyChange}
-              onLocalAmountChange={handleLocalAmountChange}
-              onExchangeRateChange={handleExchangeRateChange}
-              disabled={isSubmitting || isAddingAttachment}
-            />
           </View>
 
           <View style={styles.sectionHeader}>
@@ -1088,15 +951,12 @@ export default function AddExpenseScreen() {
                       splitMode={splitMode}
                       customSplitAmounts={customSplitAmounts}
                       splitPreviewBaseAmount={splitPreviewBaseAmount}
-                      customSplitTotalMinorUnits={customSplitTotalMinorUnits}
                       customSplitDeltaMinorUnits={customSplitDeltaMinorUnits}
                       currencySymbol={currencySymbol}
                       onPayerChange={setSelectedPayerId}
                       onToggleSplitMember={handleToggleSplitMember}
-                      onSelectAllSplitMembers={handleSelectAllSplitMembers}
                       onSplitModeChange={handleSplitModeChange}
                       onCustomSplitAmountChange={handleCustomSplitAmountChange}
-                      onAutoFillCustomSplit={handleAutoFillCustomSplit}
                       disabled={isSubmitting || isAddingAttachment}
                     />
                   )}

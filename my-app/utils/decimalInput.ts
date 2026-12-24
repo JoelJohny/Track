@@ -33,7 +33,3 @@ export const sanitizeDecimalInput = (value: string, maxDecimals = 2) => {
 
 // Number of decimals kept for each kind of amount field.
 export const AMOUNT_DECIMALS = 2;
-// Some currencies (KWD, BHD, OMR, JOD) use three minor digits.
-export const LOCAL_AMOUNT_DECIMALS = 3;
-// Rates like 1 VND = 0.0000385 USD need more than 6 decimals to convert accurately.
-export const EXCHANGE_RATE_DECIMALS = 10;

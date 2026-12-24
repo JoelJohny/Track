@@ -92,7 +92,7 @@ Conventions that span several files:
   - `amount` is always in the app-wide `currency`. `localCurrency`, `localAmount` and `exchangeRate` record the original foreign amount, and they are kept all together or dropped all together.
   - Changing `currency` relabels amounts and doesn't convert them, since there are no exchange rates offline. The Settings screen (`profile.tsx`) warns before switching.
   - Settlement math runs in integer minor units (`toMinorUnits` / `fromMinorUnits`).
-  - In `add-expense`, every amount derived from a foreign-currency entry goes through `roundToCents`, so the split check, the auto-fill and the saved amount agree.
+  - Foreign amounts can no longer be entered (removed from `add-expense`). Older expenses keep theirs while their amount is unchanged, and Expense Details still shows it.
   - Amount text fields go through `sanitizeDecimalInput` (`utils/decimalInput.ts`). It accepts `,` as the decimal separator, because iOS decimal pads in many regions only offer a comma.
 - **Deletes:**
   - `deleteTrip` also deletes that trip's expenses and settlements.
