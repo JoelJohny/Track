@@ -13,7 +13,7 @@ export const neutralizeSpreadsheetFormula = (value: string) => {
   return FORMULA_TRIGGER.test(value) && !isNumericText(value) ? `'${value}` : value;
 };
 
-// Reverses neutralizeSpreadsheetFormula when a TripTrack CSV is imported again.
+// Reverses neutralizeSpreadsheetFormula when a Jetsum CSV is imported again.
 export const restoreSpreadsheetFormula = (value: string) => {
   return NEUTRALIZED_FORMULA.test(value) ? value.slice(1) : value;
 };

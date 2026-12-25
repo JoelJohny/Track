@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, ChevronRight, Download, RefreshCw, Smartphone, Moon, Sun, Upload, X } from 'lucide-react-native';
+import { Check, ChevronRight, Download, RefreshCw, Smartphone, Moon, Star, Sun, Upload, X } from 'lucide-react-native';
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -26,9 +26,10 @@ import {
     serializeTransferPayloadToJson,
 } from '../../utils/dataTransfer';
 import { collectStoredFileUris, countMissingLocalFiles } from '../../utils/files';
+import { PLAY_STORE_URL } from '../../utils/review';
 import type { DataImportMode, DataImportResult, DataImportSummary } from '../../store/types';
 
-const EXPORT_FILE_PREFIX = 'triptrack_export';
+const EXPORT_FILE_PREFIX = 'jetsum_export';
 const SAFETY_BACKUP_PREFIX = 'before-replace_';
 const SAFETY_BACKUPS_TO_KEEP = 5;
 
@@ -242,7 +243,7 @@ export default function ProfileTab() {
             if (canShare) {
                 await Sharing.shareAsync(fileUri, {
                     mimeType: getTransferMimeType(format),
-                    dialogTitle: `Export TripTrack data (${format.toUpperCase()})`,
+                    dialogTitle: `Export Jetsum data (${format.toUpperCase()})`,
                 });
             } else {
                 Alert.alert('Export complete', 'File created, but sharing is not available on this device.');
@@ -303,13 +304,13 @@ export default function ProfileTab() {
                 parsedFile = parseTransferPayloadFromFile(fileName, fileContent);
             } catch (error) {
                 const reason = error instanceof Error ? error.message : 'The file could not be read.';
-                Alert.alert('Import failed', `${reason} Choose a TripTrack JSON or CSV export.`);
+                Alert.alert('Import failed', `${reason} Choose a Jetsum JSON or CSV export.`);
                 return;
             }
 
             const preview = previewImportPayload(parsedFile.payload);
             if (preview.error !== undefined) {
-                Alert.alert('Import failed', `${preview.error} Choose a TripTrack JSON or CSV export.`);
+                Alert.alert('Import failed', `${preview.error} Choose a Jetsum JSON or CSV export.`);
                 return;
             }
 
@@ -396,7 +397,7 @@ export default function ProfileTab() {
             Alert.alert('Import complete', message);
         } catch (error) {
             console.error(error);
-            Alert.alert('Import failed', 'Could not read or parse this file. Use a TripTrack JSON or CSV export.');
+            Alert.alert('Import failed', 'Could not read or parse this file. Use a Jetsum JSON or CSV export.');
         }
     };
 
@@ -533,10 +534,30 @@ export default function ProfileTab() {
                             <RefreshCw color={theme.text} size={20} style={{ marginRight: 8 }} />
                         )}
                         <Text style={[styles.exportBtnText, { color: theme.text }]}>
-                            {isUpdatePending ? 'Restart to Update' : isCheckingForUpdate ? 'Checking…' : 'Check for Updates'}
+                            {isUpdatePending ? 'Restart to update' : isCheckingForUpdate ? 'Checking…' : 'Check for updates'}
                         </Text>
                     </TouchableOpacity>
                 </Card>
+
+                {/* Opens the Play listing; the in-app review dialog is only shown after success moments. */}
+                {Platform.OS === 'android' && (
+                    <Card style={styles.sectionCard}>
+                        <TouchableOpacity
+                            style={styles.sectionHeader}
+                            activeOpacity={0.85}
+                            onPress={() => {
+                                void Linking.openURL(PLAY_STORE_URL);
+                            }}
+                            accessibilityRole="link"
+                        >
+                            <View style={styles.sectionHeaderText}>
+                                <Text style={[styles.sectionTitle, { color: theme.text }]}>Rate Jetsum</Text>
+                                <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>A review on Google Play helps other travelers find it.</Text>
+                            </View>
+                            <Star color={theme.icon} size={20} />
+                        </TouchableOpacity>
+                    </Card>
+                )}
 
                 <View style={{ height: tabBarClearance }} />
             </ScrollView>

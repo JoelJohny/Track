@@ -84,6 +84,7 @@ export interface Trip {
 }
 
 export interface DataTransferPayload {
+  // The app's former name, kept as the backup format marker so older backups still import.
   app: 'triptrack';
   formatVersion: number;
   exportedAt: string;

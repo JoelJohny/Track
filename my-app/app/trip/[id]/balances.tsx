@@ -13,6 +13,7 @@ import { useTripStore } from '../../../store/useTripStore';
 import { buildTripSettlementSummary } from '../../../store/slices/expenseSlice';
 import { type SettlementRecord, type SettlementSuggestion } from '../../../store/types';
 import { formatCurrencyValue } from '../../../utils/currency';
+import { maybeAskForReview } from '../../../utils/review';
 
 // Who owes whom for one trip: settle up first, then everyone's balance, then past settlements.
 export default function BalancesScreen() {
@@ -132,6 +133,13 @@ export default function BalancesScreen() {
 
             if (!createdSettlement) {
               Alert.alert("Couldn't record settlement", 'Check the trip members and try again.');
+              return;
+            }
+
+            // Everyone settled up is the end of a group trip's story: a good moment to ask for a review.
+            const { expenses: latestExpenses, settlements: latestSettlements } = useTripStore.getState();
+            if (buildTripSettlementSummary(trip, latestExpenses, latestSettlements).suggestions.length === 0) {
+              void maybeAskForReview();
             }
           },
         },

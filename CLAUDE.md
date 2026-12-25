@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-TripTrack is an offline-first travel expense tracker built with Expo SDK 54, React Native 0.81 (New Architecture), React 19, expo-router and Zustand. All data stays on the device and there is no backend.
+Jetsum (formerly TripTrack; app id `com.jetsum.app`) is an offline-first travel expense tracker built with Expo SDK 54, React Native 0.81 (New Architecture), React 19, expo-router and Zustand. All data stays on the device and there is no backend.
 
 - `my-app/` contains the app. Run every command below from this directory.
+- `Design/icon/` holds the app icon's source. `node Design/icon/build-icons.js` (from the repo root, needs Edge on Windows) rewrites the SVGs and renders `icon.png`, the Android adaptive foreground and monochrome layers, `splash-icon.png`, `favicon.png` and the 512 px Play Store icon. Icons are native config: a changed icon needs a new build.
 - `Design/` holds `triptrack-app-visual-guide.md` (navigation map, data model, screen-to-store table) and an SVG mockup.
 - `error/qa_report.md` is an older QA pass. Many of the bugs it lists, such as the orphan `modal.tsx` and the dummy activity data, are already fixed. Verify an item before acting on it.
 
@@ -120,6 +121,7 @@ To add or change a persisted field:
 4. If it should appear in CSV exports, update the separate column list (`CSV_HEADERS`) in `utils/dataTransfer.ts`.
 
 **Import and export.**
+- Backup files keep the marker `app: 'triptrack'` from the app's old name. Don't change it: the importer rejects files without it, so every older backup would stop importing.
 - JSON is the full backup. CSV is a spreadsheet export: it has no columns for members, splits, settlements or cover images, so a CSV file can only be merged in, never used to replace data.
 - Replace needs a confirmation and writes a safety backup to `documentDirectory/backups/` first.
 - Merge warns when the file's currency differs from the app's.
@@ -131,6 +133,10 @@ Attachments and trip cover images are copied into `documentDirectory` (`expense-
 - **Absolute URIs:** stored URIs are absolute, and iOS moves the app container on updates. Always pass a stored URI through `resolveStoredFileUri` before displaying or opening it.
 - **No eager deletes:** nothing deletes files when a record is removed. The root layout runs `deleteUnreferencedFiles` once per launch, after hydration succeeds.
 - **Backups:** backups hold paths, not file contents.
+
+### Store reviews
+
+`utils/review.ts` asks for a Google Play review (`expo-store-review`, a native module) only after a success moment: a trip's 25th expense, or a recorded settlement that leaves the group settled up. It waits at least 120 days between asks. Play policy: never trigger it from a button or after a "do you like it?" question. Settings has a "Rate Jetsum" row that opens the Play listing instead.
 
 ### Theming
 

@@ -40,6 +40,7 @@ import { Input } from '../components/Input';
 import { AttachmentManager } from '../components/expense/AttachmentManager';
 import { SplitExpenseManager, buildEqualSplitShares, type SplitMode } from '../components/expense/SplitExpenseManager';
 import { hapticSuccess } from '../utils/haptics';
+import { maybeAskForReview } from '../utils/review';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { getCurrencySymbol } from '../utils/currency';
 import { getCategoryIconByName } from '../utils/categoryIcons';
@@ -689,6 +690,10 @@ export default function AddExpenseScreen() {
 
     hapticSuccess();
     router.back();
+    // 25 expenses on one trip means the app is earning its place; a good moment to ask.
+    if (!isEditing && useTripStore.getState().expenses.filter((expense) => expense.tripId === selectedTripId).length >= 25) {
+      void maybeAskForReview();
+    }
   };
 
   const currentCategory = categories.find((category) => category.id === selectedCategory);

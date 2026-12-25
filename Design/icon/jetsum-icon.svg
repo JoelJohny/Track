@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024">
+  <defs>
+  <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <rect width="1024" height="1024" fill="black"/>
+    <g transform="rotate(-8 512 512)">
+      <path d="M262 312 H762 A50 50 0 0 1 812 362 V462 A50 50 0 0 0 812 562 V662 A50 50 0 0 1 762 712 H262 A50 50 0 0 1 212 662 V562 A50 50 0 0 0 212 462 V362 A50 50 0 0 1 262 312 Z" fill="white"/>
+      <line x1="452" y1="350" x2="452" y2="674" stroke="black" stroke-width="12" stroke-dasharray="26 22" stroke-linecap="round"/>
+      <g transform="translate(352 512) rotate(45) scale(0.52)">
+        <path d="M0 -120 L16 -98 L16 -24 L118 28 L118 58 L16 30 L16 80 L48 106 L48 122 L0 110 L-48 122 L-48 106 L-16 80 L-16 30 L-118 58 L-118 28 L-16 -24 L-16 -98 Z" fill="black" stroke="black" stroke-width="14" stroke-linejoin="round"/>
+      </g>
+      <line x1="512" y1="420" x2="730" y2="420" stroke="black" stroke-width="26" stroke-linecap="round" opacity=".45"/>
+      <line x1="512" y1="490" x2="680" y2="490" stroke="black" stroke-width="26" stroke-linecap="round" opacity=".45"/>
+      <line x1="512" y1="604" x2="730" y2="604" stroke="black" stroke-width="44" stroke-linecap="round"/>
+    </g>
+  </mask></defs>
+  <rect width="1024" height="1024" fill="#1434A4"/>
+  <g transform="translate(512 512) scale(1) translate(-512 -512)">
+    <rect width="1024" height="1024" fill="#FFFFFF" mask="url(#cut)"/>
+  </g>
+</svg>

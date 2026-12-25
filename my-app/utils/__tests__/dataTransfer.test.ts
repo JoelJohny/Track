@@ -72,8 +72,8 @@ describe('CSV export and import', () => {
     expect(csv).toContain(',-10,');
   });
 
-  it('rejects a CSV that is not a TripTrack export', () => {
-    expect(() => parseTransferPayloadFromCsv('name,email\nAda,ada@example.com\n')).toThrow('not a TripTrack export');
+  it('rejects a CSV that is not a Jetsum export', () => {
+    expect(() => parseTransferPayloadFromCsv('name,email\nAda,ada@example.com\n')).toThrow('not a Jetsum export');
   });
 
   it('gives id-less rows fresh ids, so two files never collide', () => {

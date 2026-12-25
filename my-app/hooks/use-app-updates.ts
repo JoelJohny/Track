@@ -21,7 +21,7 @@ export const promptToRestartForUpdate = () => {
 
   Alert.alert(
     'Update ready',
-    'A new version of TripTrack has been downloaded. Restart now to use it? Otherwise it starts the next time you open the app.',
+    'A new version of Jetsum has been downloaded. Restart now to use it? Otherwise it starts the next time you open the app.',
     [
       { text: 'Later', style: 'cancel', onPress: dismiss },
       {

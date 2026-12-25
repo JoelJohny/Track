@@ -127,8 +127,8 @@ describe('import validation', () => {
   it('rejects files from other apps or without trips', () => {
     expect(getImportPayloadError({ app: 'splitwise', trips: [] })).toMatch(/different app/);
     expect(getImportPayloadError({ expenses: [] })).toMatch(/does not contain/);
-    expect(getImportPayloadError('text')).toMatch(/not a TripTrack export/);
-    expect(getImportPayloadError([])).toMatch(/not a TripTrack export/);
+    expect(getImportPayloadError('text')).toMatch(/not a Jetsum export/);
+    expect(getImportPayloadError([])).toMatch(/not a Jetsum export/);
   });
 
   it('accepts older exports without the app marker', () => {

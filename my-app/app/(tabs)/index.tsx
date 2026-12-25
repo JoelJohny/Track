@@ -62,7 +62,7 @@ export default function HomeTab() {
             <View style={[styles.logoCircle, { backgroundColor: theme.primaryLight }]}>
               <Compass size={20} color={theme.primaryText} />
             </View>
-            <Text style={[styles.headerTitle, { color: theme.text }]}>TripTrack</Text>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>Jetsum</Text>
           </View>
           <TouchableOpacity onPress={toggleTheme} accessibilityRole="button" accessibilityLabel={themeLabel}>
             <ThemeIcon color={theme.icon} size={24} />

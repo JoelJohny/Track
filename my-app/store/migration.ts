@@ -533,12 +533,12 @@ export const summarizeImportSlice = (slice: PersistableStateSlice): DataImportSu
   currency: slice.currency,
 });
 
-// Returns why a payload can't be imported, or null when it looks like a TripTrack
+// Returns why a payload can't be imported, or null when it looks like a Jetsum
 // export. Exports made before the `app` marker existed are accepted as long as
 // they carry a trips list.
 export const getImportPayloadError = (value: unknown): string | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return 'This file is not a TripTrack export.';
+    return 'This file is not a Jetsum export.';
   }
 
   const candidate = value as Record<string, unknown>;
@@ -547,7 +547,7 @@ export const getImportPayloadError = (value: unknown): string | null => {
   }
 
   if (!Array.isArray(candidate.trips)) {
-    return 'This file does not contain any TripTrack trips.';
+    return 'This file does not contain any Jetsum trips.';
   }
 
   return null;

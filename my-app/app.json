@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "TripTrack",
+    "name": "Jetsum",
     "slug": "my-app",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "triptrack",
+    "scheme": "jetsum",
     "userInterfaceStyle": "automatic",
     "description": "Track your travel expenses, manage budgets, and export reports — all offline.",
     "newArchEnabled": true,
@@ -19,16 +19,17 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.triptrack.app"
+      "bundleIdentifier": "com.jetsum.app"
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#1434A4",
-        "foregroundImage": "./assets/images/icon.png"
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.triptrack.app"
+      "package": "com.jetsum.app"
     },
     "web": {
       "output": "static",

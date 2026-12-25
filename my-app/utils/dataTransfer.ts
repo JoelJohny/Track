@@ -81,7 +81,7 @@ const normalizeCurrencyCode = (value: string) => {
 
 const serializeCsvRow = (values: unknown[]) => values.map(escapeCsvField).join(',');
 
-// A CSV only counts as a TripTrack export if it has a trip title column, so a
+// A CSV only counts as a Jetsum export if it has a trip title column, so a
 // random text file can't be read as an empty "backup".
 const TRIP_TITLE_HEADERS = ['tripTitle', 'trip_title'];
 
@@ -155,7 +155,7 @@ const parseCsvRecords = (content: string): CsvRecord[] => {
     }
 
     if (!headers.some((header) => TRIP_TITLE_HEADERS.includes(header))) {
-        throw new Error('This CSV is not a TripTrack export.');
+        throw new Error('This CSV is not a Jetsum export.');
     }
 
     return matrix
@@ -479,6 +479,7 @@ export const parseTransferPayloadFromCsv = (content: string): DataTransferPayloa
     });
 
     return {
+        // The app's former name; kept so backups made before the rename still import.
         app: 'triptrack',
         formatVersion: 3,
         exportedAt: new Date().toISOString(),
