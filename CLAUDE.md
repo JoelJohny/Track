@@ -138,6 +138,8 @@ Attachments and trip cover images are copied into `documentDirectory` (`expense-
 
 `utils/review.ts` asks for a Google Play review (`expo-store-review`, a native module) only after a success moment: a trip's 25th expense, or a recorded settlement that leaves the group settled up. It waits at least 120 days between asks. Play policy: never trigger it from a button or after a "do you like it?" question. Settings has a "Rate Jetsum" row that opens the Play listing instead.
 
+`app.json` blocks the CAMERA, RECORD_AUDIO and SYSTEM_ALERT_WINDOW permissions that libraries pull in. The privacy policy (`Design/play-store/privacy-policy.html`) and the Play Data safety form say the app doesn't use them, so change all three together.
+
 ### Theming
 
 `hooks/use-color-scheme.tsx` provides a custom `ThemeProvider` with light, dark and system modes, persisted under `travel-tracker-theme-mode`. It is used on every platform; there is deliberately no `.web.ts` variant, because a web variant without `ThemeProvider` crashed the web build. Use its `useColorScheme()`, not React Native's. Read colors through `Colors[colorScheme]` from `constants/theme.ts`. The same file exports the `Sizing`, `Border` and `Shadows` tokens.
