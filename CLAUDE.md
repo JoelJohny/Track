@@ -8,6 +8,7 @@ Jetsum (formerly TripTrack; app id `com.jetsum.app`) is an offline-first travel 
 
 - `my-app/` contains the app. Run every command below from this directory.
 - `Design/icon/` holds the app icon's source. `node Design/icon/build-icons.js` (from the repo root, needs Edge on Windows) rewrites the SVGs and renders `icon.png`, the Android adaptive foreground and monochrome layers, `splash-icon.png`, `favicon.png` and the 512 px Play Store icon. Icons are native config: a changed icon needs a new build.
+- `Design/play-store/` holds the privacy policy, the Play screenshots and the feature graphic. `source/capture.js` explains how to remake the images from the web build with demo data (Edge on Windows).
 - `Design/` holds `triptrack-app-visual-guide.md` (navigation map, data model, screen-to-store table) and an SVG mockup.
 - `error/qa_report.md` is an older QA pass. Many of the bugs it lists, such as the orphan `modal.tsx` and the dummy activity data, are already fixed. Verify an item before acting on it.
 
