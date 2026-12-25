@@ -8,7 +8,8 @@ Jetsum (formerly TripTrack; app id `com.jetsum.app`) is an offline-first travel 
 
 - `my-app/` contains the app. Run every command below from this directory.
 - `Design/icon/` holds the app icon's source. `node Design/icon/build-icons.js` (from the repo root, needs Edge on Windows) rewrites the SVGs and renders `icon.png`, the Android adaptive foreground and monochrome layers, `splash-icon.png`, `favicon.png` and the 512 px Play Store icon. Icons are native config: a changed icon needs a new build.
-- `Design/play-store/` holds the privacy policy, the Play screenshots and the feature graphic. `source/capture.js` explains how to remake the images from the web build with demo data (Edge on Windows).
+- `website/` is the app's public site: a home page and the privacy policy that the Play listing links to. It is published to GitHub Pages (https://joeljohny.github.io/jetsum/) from the separate repo `JoelJohny/jetsum`: commit here, then run `git subtree push --prefix website site main` from the repo root (remote `site`).
+- `Design/play-store/` holds the Play listing text, screenshots and feature graphic. `source/capture.js` explains how to remake the images from the web build with demo data (Edge on Windows).
 - `Design/` holds `triptrack-app-visual-guide.md` (navigation map, data model, screen-to-store table) and an SVG mockup.
 - `error/qa_report.md` is an older QA pass. Many of the bugs it lists, such as the orphan `modal.tsx` and the dummy activity data, are already fixed. Verify an item before acting on it.
 
@@ -139,7 +140,7 @@ Attachments and trip cover images are copied into `documentDirectory` (`expense-
 
 `utils/review.ts` asks for a Google Play review (`expo-store-review`, a native module) only after a success moment: a trip's 25th expense, or a recorded settlement that leaves the group settled up. It waits at least 120 days between asks. Play policy: never trigger it from a button or after a "do you like it?" question. Settings has a "Rate Jetsum" row that opens the Play listing instead.
 
-`app.json` blocks the CAMERA, RECORD_AUDIO and SYSTEM_ALERT_WINDOW permissions that libraries pull in. The privacy policy (`Design/play-store/privacy-policy.html`) and the Play Data safety form say the app doesn't use them, so change all three together.
+`app.json` blocks the CAMERA, RECORD_AUDIO and SYSTEM_ALERT_WINDOW permissions that libraries pull in. The privacy policy (`website/privacy.html`) and the Play Data safety form say the app doesn't use them, so change all three together.
 
 ### Theming
 
