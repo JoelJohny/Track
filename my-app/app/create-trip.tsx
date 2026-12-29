@@ -302,7 +302,7 @@ export default function CreateTripScreen() {
                     </View>
                 </ScrollView>
 
-                <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+                <SafeAreaView edges={['bottom']} style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
                     {!!missingHint && !isSubmitting && (
                         <Text style={[styles.missingHint, { color: theme.textMuted }]}>{missingHint}</Text>
                     )}
@@ -313,13 +313,13 @@ export default function CreateTripScreen() {
                         disabled={!canSubmit}
                         loading={isSubmitting}
                     />
-                </View>
+                </SafeAreaView>
             </KeyboardAvoidingView>
 
             <Modal animationType="slide" transparent visible={isCalendarOpen} onRequestClose={() => setIsCalendarOpen(false)}>
                 <View style={styles.modalOverlay}>
                     <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsCalendarOpen(false)} accessible={false} />
-                    <View style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
+                    <SafeAreaView edges={['bottom']} style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
                         <View style={styles.calendarHeader}>
                             <Text style={[styles.calendarTitle, { color: theme.text }]}>Select trip dates</Text>
                             <TouchableOpacity style={styles.doneButton} onPress={() => setIsCalendarOpen(false)}>
@@ -345,7 +345,7 @@ export default function CreateTripScreen() {
                                 monthTextColor: theme.text,
                             }}
                         />
-                    </View>
+                    </SafeAreaView>
                 </View>
             </Modal>
         </SafeAreaView>

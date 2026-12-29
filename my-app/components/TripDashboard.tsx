@@ -45,6 +45,7 @@ export function TripDashboard({ tripId, headerLeft, headerRight }: TripDashboard
   const currency = useTripStore(state => state.currency);
   const today = useTodayKey();
   const insets = useSafeAreaInsets();
+  const fabBottom = isTab ? tabBarClearance : Math.max(Sizing.xl, insets.bottom + Sizing.md);
 
   const trip = trips.find(t => t.id === tripId);
   const tripExpenses = useMemo(() => {
@@ -212,7 +213,7 @@ export function TripDashboard({ tripId, headerLeft, headerRight }: TripDashboard
           </View>
         </View>
 
-        <View style={[styles.scrollContent, { backgroundColor: theme.background }, isTab && { paddingBottom: tabBarClearance + 80 }]}>
+        <View style={[styles.scrollContent, { backgroundColor: theme.background }, { paddingBottom: fabBottom + 80 }]}>
           <Card style={styles.analyticsCard}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>By category</Text>
@@ -338,7 +339,7 @@ export function TripDashboard({ tripId, headerLeft, headerRight }: TripDashboard
       {/* Floating Add Expense Button */}
       <PressableScale
         rippleColor="rgba(255,255,255,0.25)"
-        style={[styles.fab, { backgroundColor: theme.primary, bottom: isTab ? tabBarClearance : Math.max(Sizing.xl, insets.bottom + Sizing.md), ...Shadows.lg }]}
+        style={[styles.fab, { backgroundColor: theme.primary, bottom: fabBottom, ...Shadows.lg }]}
         onPress={() => router.push({ pathname: '/add-expense', params: { tripId } })}
         accessibilityRole="button"
         accessibilityLabel="Add expense"
@@ -422,7 +423,6 @@ const styles = StyleSheet.create({
     marginTop: Sizing.md,
     paddingHorizontal: Sizing.lg,
     paddingTop: Sizing.xl,
-    paddingBottom: 120,
   },
   analyticsCard: {
     marginBottom: Sizing.xl,

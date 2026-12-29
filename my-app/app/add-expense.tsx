@@ -971,7 +971,7 @@ export default function AddExpenseScreen() {
           </View>
         </ScrollView>
 
-        <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+        <SafeAreaView edges={['bottom']} style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
           <Button
             title={isEditing ? 'Update expense' : 'Save expense'}
             size="lg"
@@ -979,13 +979,13 @@ export default function AddExpenseScreen() {
             loading={isSubmitting}
             onPress={handleSave}
           />
-        </View>
+        </SafeAreaView>
       </KeyboardAvoidingView>
 
       <Modal animationType="slide" transparent visible={isCalendarOpen} onRequestClose={() => setIsCalendarOpen(false)}>
         <View style={styles.modalOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setIsCalendarOpen(false)} accessible={false} />
-          <View style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
+          <SafeAreaView edges={['bottom']} style={[styles.calendarCard, { backgroundColor: theme.surface }]}>
             <View style={styles.calendarHeader}>
               <Text style={[styles.calendarTitle, { color: theme.text }]}>Select expense date</Text>
               <TouchableOpacity
@@ -1024,7 +1024,7 @@ export default function AddExpenseScreen() {
                 monthTextColor: theme.text,
               }}
             />
-          </View>
+          </SafeAreaView>
         </View>
       </Modal>
 
